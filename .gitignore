@@ -1,0 +1,27 @@
+# Build do Swift (o verificar usa ~/Library/Caches/TelaExtra/build; estas são para ferramentas que criam na pasta)
+.build/
+.swiftpm/
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+
+# Apps montados (vão para ~/Applications)
+*.app/
+dist/
+
+# Streams, capturas e dumps de tela: podem mostrar dados reais
+*.hevc
+*.h264
+*.h265
+*.bgra
+*.yuv
+
+# Cópias "nome 2" da sincronização do iCloud, para o dono conferir antes de apagar
+/_lixeira/
+
+# Configuração local do agente: só o settings.json do projeto entra no Git
+.claude/*
+!.claude/settings.json
+
+# macOS
+.DS_Store

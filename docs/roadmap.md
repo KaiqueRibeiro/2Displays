@@ -1,0 +1,33 @@
+# Roadmap
+
+Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depois dos números da Fase 0.
+
+## Fase 0 · Provas de conceito (PoC)
+
+- [ ] **0.1.0** · Monitor virtual no macOS 27.2.1: aparece em Ajustes → Monitores em 2048×1152 HiDPI e aceita janelas.
+- [ ] **0.2.0** · Rede pelo Wi-Fi: os dois Macs se encontram e medem vazão, atraso e jitter, inclusive os picos do `awdl0`.
+- [ ] **0.3.0** · Codificação no M2 e decodificação por hardware no iMac, em 4096×2304@60 (e o plano B de duas faixas).
+- [ ] Rede pela ponte Thunderbolt (quando o cabo chegar).
+
+## Fase 1 · Primeira versão, só vídeo (Alpha)
+
+- [ ] Monitor virtual → captura (ScreenCaptureKit) → HEVC → TCP → decodificação → tela cheia 1:1 no iMac.
+- [ ] Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada.
+- [ ] Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho.
+- [ ] Apps montados e assinados com o certificado "TelaExtra Dev".
+
+## Fase 2 · Qualidade "quase HDMI" (Beta)
+
+- [ ] Modo sem perdas: os `dirtyRects` em BGRA com LZ4 sobre a textura persistente do receptor.
+- [ ] Modo automático: vídeo na rolagem, refinamento sem perdas com a tela parada.
+- [ ] Ajuste fino de bitrate e atraso, medido antes e depois.
+
+## Fase 3 · Uso no dia a dia (Beta → 1.0.0)
+
+- [ ] App de barra de menus: ligar e desligar, resolução, modo, bitrate, interface de rede.
+- [ ] Receptor que inicia com o login e aguarda conexão.
+- [ ] Reconexão automática, suspensão e despertar, cabo desconectado, keyframe ao reconectar.
+
+## Fase 4 · Teclado e mouse do iMac (opcional, a confirmar com o dono)
+
+- [ ] Input do iMac injetado no MacBook (`CGEvent`), com o cursor local no iMac.

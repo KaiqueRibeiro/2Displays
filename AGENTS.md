@@ -1,0 +1,92 @@
+# TelaExtra (repositório 2Displays)
+
+Transforma o iMac num monitor estendido do MacBook. O MacBook cria um monitor virtual, captura a imagem dele, codifica e manda pela rede, e o iMac mostra essa imagem em tela cheia, pixel a pixel.
+
+- **Emissor:** MacBook Air M2 (arm64), macOS 27.
+- **Receptor:** iMac Retina 4K 21,5" 2017 (x86_64), macOS 26 via OpenCore Legacy Patcher.
+- **Conexão:** Wi-Fi 5 GHz da casa agora; ponte Thunderbolt quando o cabo chegar. Nada pode depender do cabo.
+- Uso pessoal: sem App Store e sem notarização.
+
+O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOTES.md) e em [`docs/roadmap.md`](docs/roadmap.md).
+
+## Stack
+
+- **Linguagem:** Swift 6.4, modo de linguagem 6, alvo mínimo macOS 26.
+- **Build:** Swift Package (`Package.swift`), sem Xcode, só com as Command Line Tools.
+  - Os `.app` são montados e assinados por `scripts/empacotar` (Fase 1), com o certificado próprio "TelaExtra Dev".
+- **Frameworks da Apple:** CoreGraphics (monitor virtual por API privada), ScreenCaptureKit, VideoToolbox, Network.framework, Metal (shaders compilados em tempo de execução), Compression, os.Logger.
+- **Dependências externas:** nenhuma.
+- **Idiomas:** código e identificadores em inglês; issues, PRs, commits e documentação em pt-BR.
+
+## Pastas
+
+| Pasta | O que tem |
+|---|---|
+| `Sources/TelaExtraKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
+| `Sources/CGVirtualDisplayPrivate/` | Declarações da API privada do monitor virtual (crédito em `THIRD_PARTY_NOTICES.md`). |
+| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado (monitor virtual, captura, Metal). |
+| `Sources/telaextra-probe/` | CLI das provas de conceito da Fase 0. |
+| `testes/unidade/`, `testes/seguranca/`, `testes/e2e/` | Alvos `UnitTests`, `SecurityTests` e `EndToEndTests` (Swift Testing). |
+| `testes/apoio/` | Alvo `TestSupport`: os simulados (fonte de quadros sintética, loopback, link lento) e os dados fictícios. |
+| `docs/` | `roadmap.md` e `testes/roteiro.md` (roteiro manual do dono). |
+
+## Comandos
+
+```bash
+scripts/verificar           # build arm64 + x86_64, testes de unidade e de segurança
+scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
+```
+
+- **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
+- **Swift Testing sem Xcode:** o `swift test` precisa de `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`. O `verificar` já passa.
+- **iMac:** por SSH, com o apelido `imac` (`ssh imac …`, `scp … imac:…`).
+
+## Testes
+
+- **Unidade e segurança** rodam sempre. Os de segurança incluem as conferências estáticas do repositório:
+  - nenhuma chave privada;
+  - nenhuma mídia fora de `testes/apoio/fixtures/`;
+  - nenhum caminho pessoal absoluto;
+  - nenhum segredo em log;
+  - nenhuma cópia "nome 2".
+- **Ponta a ponta:** não há interface web, então o Playwright da base não se aplica. Os testes ponta a ponta são de loopback:
+  - quadros sintéticos → VideoToolbox real → TCP em 127.0.0.1 → decodificação → comparação;
+  - o CLI e os apps são rodados como processos, com `TELAEXTRA_TEST=1`.
+- **Simulados (`testes/apoio/`):** os testes nunca criam monitor virtual real, não capturam a tela, não anunciam no Bonjour da rede da casa e não tocam o Keychain real.
+  - O código que toca o sistema chama `TestEnvironment.refuseInTests(_:)` primeiro.
+  - O `TestEnvironment` reconhece o teste pela variável `TELAEXTRA_TEST=1` e pelo Swift Testing ou XCTest carregados no processo.
+- **Dados fictícios:** os textos e as imagens dos testes são gerados ou inventados. Prints da tela real nunca entram no repositório.
+- **Prints de tela:** quando houver tela (overlay, menu, aviso), confira com imagens geradas fora da tela (offscreen) com dados fictícios, salvas no scratchpad da sessão, antes de mandar o roteiro.
+
+## Fluxo de trabalho
+
+- Cada mudança: confira as issues abertas (`gh issue list`) → abra a issue (`gh issue create`) com Objetivo, Ordem, Escopo, Testes e Fora do escopo → espere o OK do dono na issue.
+- O OK dado na conversa vira comentário na issue antes da branch. A mudança de escopo durante o trabalho também, com o motivo.
+- Depois:
+  1. branch `feat/<nº>-…`, `fix/<nº>-…` ou `docs/<nº>-…` a partir da `main` atualizada;
+  2. commits `feat:`/`fix:` (código com os testes) e `docs:` (CHANGELOG, roteiro, roadmap, NOTES e versão), com `(#nº)`;
+  3. PR com `Closes #<nº>`, O que muda, Testes (com os números) e Para testar;
+  4. merge na `main` só depois do OK do dono, com `gh pr merge <nº> --merge --delete-branch`;
+  5. `git fetch --prune`;
+  6. `scripts/verificar --e2e` na `main`;
+  7. tag `vX.Y.Z`.
+- A branch da issue sai no merge (no GitHub e na pasta local). Os pontos de restauração são as tags de versão.
+- Issue concluída fecha pelo `Closes #<nº>` e fica no repositório para consulta. Nunca apague uma issue.
+- **Cada versão:** `MAIOR.MENOR.CORREÇÃO` com o nome da fase, uma seção no `CHANGELOG.md` e o roteiro em `docs/testes/roteiro.md`.
+  - **Fase 0:** `0.1.0`–`0.3.0` PoC.
+  - **Fase 1:** `0.4+` Alpha.
+  - **Fases 2 e 3:** Beta.
+  - **Fim da Fase 3:** `1.0.0`.
+- O roteiro só vai ao dono depois de o `scripts/verificar --e2e` passar, e tem só o que precisa do dono: olhar a tela do iMac, usar no dia a dia, mexer nos Ajustes do Sistema. O `verificar` não entra: o resultado dele vai no PR.
+- O roteiro tem só o que está em aberto: a cada PR, a seção anterior sai e entra a nova (o histórico fica no Git). Um teste antigo só fica se continuar relevante, como o de uma issue ainda aberta.
+- Cada rodada do roteiro vira comentário no PR: o que o dono pediu, o que mudou (commits) e os números do `verificar`.
+- Rode `scripts/verificar` antes de cada commit, e com `--e2e` quando mexer em rede, codec, captura, interface ou segurança.
+- Teste novo para cada comportamento novo. Achado de segurança sem correção entra como teste desabilitado (`.disabled("…")`, com a issue) e sai junto com a correção.
+- Conferência que vale repetir vira teste automático.
+- Números medidos (vazão, atraso, tempos de codificação e decodificação) vão para o `NOTES.md`, com a data, a conexão e as versões do macOS e do OCLP.
+- **Pasta sincronizada pelo iCloud:**
+  - nada de dados reais nem segredos dentro dela;
+  - antes de cada merge, procure as cópias "nome 2" (`find . -name "* 2*" -not -path "./.git/*" -not -path "./_lixeira/*"`, e também dentro do `.git`: `find .git -name "* 2*"`) e mova-as para `_lixeira/`, numa subpasta por pasta de origem.
+- Nunca faça merge, push na `main` ou ação irreversível sem o OK do dono.
+- Nunca mude configuração do sistema (Wi-Fi, `awdl0`, firewall, `defaults`, Compartilhamento) em nenhum dos dois Macs sem perguntar: meça e documente.
+- Issues, PRs e commits em pt-BR.

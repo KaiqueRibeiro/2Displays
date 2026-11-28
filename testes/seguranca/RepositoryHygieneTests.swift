@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+import TestSupport
+
+/// Static checks over the repository: no secrets, no real screen data, no personal paths.
+/// The markers are built at runtime so this file does not match itself.
+@Suite("Repository hygiene")
+struct RepositoryHygieneTests {
+    let files = RepositoryFiles.all()
+
+    /// Fixtures (fictitious data only) may live here.
+    let fixturesFolder = "testes/apoio/fixtures/"
+
+    @Test("The file listing works")
+    func listing() {
+        #expect(files.contains("Package.swift"))
+        #expect(files.contains("testes/seguranca/RepositoryHygieneTests.swift"))
+    }
+
+    @Test("No private key or certificate in the repository")
+    func noPrivateKeys() {
+        let marker = "-----BEGIN" + " "
+        let suffixes = ["PRIVATE KEY-----", "RSA PRIVATE KEY-----", "EC PRIVATE KEY-----", "OPENSSH PRIVATE KEY-----"]
+        let forbiddenExtensions: Set<String> = ["p12", "pfx", "pem", "key", "cer", "der", "mobileprovision", "keychain"]
+        for path in files {
+            #expect(!forbiddenExtensions.contains(fileExtension(path)), "Arquivo de chave/certificado: \(path)")
+            guard let text = RepositoryFiles.text(path) else { continue }
+            for suffix in suffixes {
+                #expect(!text.contains(marker + suffix), "Chave privada em \(path)")
+            }
+        }
+    }
+
+    @Test("No video stream, screenshot or capture dump outside the fixtures")
+    func noRealScreenData() {
+        // Captures of the real screen may show code, messages or passwords.
+        let mediaExtensions: Set<String> = [
+            "hevc", "h265", "265", "h264", "264", "mov", "mp4", "m4v",
+            "png", "jpg", "jpeg", "heic", "tiff", "tif", "bmp", "raw", "bgra", "yuv",
+        ]
+        for path in files where mediaExtensions.contains(fileExtension(path)) {
+            #expect(path.hasPrefix(fixturesFolder), "Mídia fora de \(fixturesFolder): \(path)")
+        }
+    }
+
+    @Test("No absolute path to a personal home folder")
+    func noHomePaths() throws {
+        // "/Users/<name>/" with a real name. Placeholders like /Users/<usuário>/ are fine.
+        let pattern = try Regex("/" + "Users/[A-Za-z0-9._-]+/")
+        for path in files {
+            guard let text = RepositoryFiles.text(path) else { continue }
+            #expect(text.firstMatch(of: pattern) == nil, "Caminho pessoal em \(path): use ~ ou um caminho relativo")
+        }
+    }
+
+    @Test("Secrets are never interpolated into log calls")
+    func noSecretsInLogs() throws {
+        // A logger call that interpolates something named like a secret.
+        let pattern = try Regex(#"(logger|log|Log)\.(debug|info|notice|error|fault|warning|critical|log|trace)\(.*\\\([^)]*(psk|pairingKey|secret|password|senha|privateKey)"#)
+            .ignoresCase()
+        for path in files where path.hasPrefix("Sources/") && path.hasSuffix(".swift") {
+            guard let text = RepositoryFiles.text(path) else { continue }
+            for (number, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                #expect(String(line).firstMatch(of: pattern) == nil, "Segredo em log: \(path):\(number + 1)")
+            }
+        }
+    }
+
+    @Test(".gitignore keeps local and synced files out of Git")
+    func gitignore() throws {
+        let text = try #require(RepositoryFiles.text(".gitignore"))
+        let lines = Set(text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
+        for required in [".build/", ".swiftpm/", "/_lixeira/", ".claude/*", "!.claude/settings.json", "*.hevc", "*.h264"] {
+            #expect(lines.contains(required), ".gitignore sem \(required)")
+        }
+    }
+
+    @Test("No \"name 2\" copies left by iCloud sync")
+    func noSyncCopies() throws {
+        // iCloud creates "file 2.swift", "main 2", etc. They go to _lixeira/ before each merge.
+        let pattern = try Regex(#"(^|/)[^/]+ \d+(\.[^/]+)?$"#)
+        for path in files {
+            #expect(path.firstMatch(of: pattern) == nil, "Cópia da sincronização: \(path) (mova para _lixeira/)")
+        }
+    }
+
+    private func fileExtension(_ path: String) -> String {
+        (path as NSString).pathExtension.lowercased()
+    }
+}

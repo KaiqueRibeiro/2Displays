@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Verifica tudo antes de commitar.
+#
+# Uso: scripts/verificar          → build (arm64 e x86_64) + testes de unidade e de segurança
+#      scripts/verificar --e2e    → o mesmo + testes ponta a ponta (loopback com o VideoToolbox real)
+#
+# O build fica fora da pasta do projeto, que é sincronizada pelo iCloud:
+# ~/Library/Caches/TelaExtra/build (ou TELAEXTRA_BUILD_DIR).
+set -uo pipefail
+
+raiz="$(cd "$(dirname "$0")/.." && pwd)"
+cache="${TELAEXTRA_BUILD_DIR:-$HOME/Library/Caches/TelaExtra/build}"
+com_e2e=0
+for arg in "$@"; do
+  case "$arg" in
+    --e2e) com_e2e=1 ;;
+    *) echo "Opção desconhecida: $arg (use --e2e)"; exit 2 ;;
+  esac
+done
+
+# Os testes e os processos que eles abrem se reconhecem como teste (TestEnvironment).
+export TELAEXTRA_TEST=1
+
+nomes=()
+resultados=()
+etapa() {
+  local nome="$1"; shift
+  echo ""
+  echo "── $nome"
+  if "$@"; then resultados+=("✓"); else resultados+=("✗"); fi
+  nomes+=("$nome")
+}
+
+# Só com as Command Line Tools (sem Xcode), o Swift Build não acha sozinho o plugin de macros
+# do Swift Testing, que fica em lib/swift/host/plugins/testing. Os mesmos flags vão no build
+# arm64 e nos testes, para reaproveitar o mesmo cache.
+plugin_testes="$(dirname "$(xcrun -f swift)")/../lib/swift/host/plugins/testing"
+flags_testes=()
+if [[ -d "$plugin_testes" ]]; then
+  flags_testes=(-Xswiftc -plugin-path -Xswiftc "$plugin_testes")
+fi
+
+swift_build() { swift build --package-path "$raiz" "$@"; }
+swift_test() { swift test --package-path "$raiz" --scratch-path "$cache/arm64" "${flags_testes[@]}" "$@"; }
+
+etapa "Build arm64 (emissor e módulo comum)" \
+  swift_build --scratch-path "$cache/arm64" "${flags_testes[@]}"
+etapa "Build x86_64 (receptor e módulo comum, para o iMac)" \
+  swift_build --scratch-path "$cache/x86_64" --triple x86_64-apple-macosx26.0
+
+# O --filter casa com o nome do alvo de testes.
+etapa "Unidade e segurança" \
+  swift_test --filter 'UnitTests|SecurityTests'
+
+if [[ "$com_e2e" == 1 ]]; then
+  if compgen -G "$raiz/testes/e2e/*.swift" > /dev/null; then
+    etapa "Ponta a ponta (loopback)" \
+      swift_test --filter 'EndToEndTests'
+  else
+    nomes+=("Ponta a ponta (sem testes em testes/e2e/*.swift)")
+    resultados+=("✗")
+  fi
+fi
+
+echo ""
+echo "── Resultado do verificar ──"
+falhou=0
+for i in "${!nomes[@]}"; do
+  echo "${resultados[$i]} ${nomes[$i]}"
+  [[ "${resultados[$i]}" == "✗" ]] && falhou=1
+done
+if [[ "$falhou" == 1 ]]; then
+  echo ""; echo "FALHOU: corrija antes de commitar."; exit 1
+fi
+echo ""; echo "Tudo certo."
