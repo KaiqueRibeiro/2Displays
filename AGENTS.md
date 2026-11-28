@@ -35,6 +35,7 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 ```bash
 scripts/verificar           # build arm64 + x86_64, testes de unidade e de segurança
 scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
+scripts/probe <comando>     # compila e roda o telaextra-probe no MacBook (scripts/probe help)
 ```
 
 - **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
