@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Compila (se preciso) e roda o telaextra-probe no MacBook.
+#
+# Uso: scripts/probe display            → cria o monitor virtual até Ctrl+C
+#      scripts/probe display --check    → confere modos e HiDPI, imprime JSON e encerra
+#      scripts/probe help               → todos os comandos
+set -uo pipefail
+source "$(dirname "$0")/comum.sh"
+
+log="$(mktemp -t telaextra-build)"
+if ! swift build --package-path "$raiz" --scratch-path "$cache/arm64" "${flags_arm64[@]}" --product telaextra-probe > "$log" 2>&1; then
+  cat "$log"
+  echo ""
+  echo "O build do telaextra-probe falhou (log acima)."
+  rm -f "$log"
+  exit 1
+fi
+rm -f "$log"
+
+exec "$produtos_arm64/telaextra-probe" "$@"
