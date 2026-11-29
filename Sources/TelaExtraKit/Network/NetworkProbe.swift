@@ -181,8 +181,8 @@ public struct NetworkProbe: Sendable {
 
     // MARK: - Helpers
 
-    /// Unloaded pings for the clock offset only.
-    private func clockBurst(_ connection: MessageConnection, _ inbox: ProbeInbox) async throws -> ClockSync.Estimate? {
+    /// Unloaded pings for the clock offset only. Also used by the live video stream.
+    func clockBurst(_ connection: MessageConnection, _ inbox: ProbeInbox) async throws -> ClockSync.Estimate? {
         guard configuration.clockBurstSeconds > 0 else { return nil }
         _ = inbox.takePongs()
         let count = max(1, Int(configuration.clockBurstSeconds * configuration.pingRate))
@@ -194,7 +194,7 @@ public struct NetworkProbe: Sendable {
     }
 
     /// Sends `count` pings at `rate`, on an absolute schedule so the timer does not drift.
-    private func sendPings(count: Int, rate: Double, _ connection: MessageConnection, _ inbox: ProbeInbox) async throws -> Int {
+    func sendPings(count: Int, rate: Double, _ connection: MessageConnection, _ inbox: ProbeInbox) async throws -> Int {
         let startInstant = ContinuousClock.now
         let interval = Duration.seconds(1 / rate)
         for index in 0..<count {
@@ -208,7 +208,7 @@ public struct NetworkProbe: Sendable {
         return count
     }
 
-    private func waitForPongs(_ count: Int, _ inbox: ProbeInbox) async throws {
+    func waitForPongs(_ count: Int, _ inbox: ProbeInbox) async throws {
         _ = try await inbox.wait("os pongs", timeout: configuration.responseTimeout) { $0.pongs.count >= count ? true : nil }
     }
 
@@ -249,6 +249,7 @@ final class ProbeInbox: @unchecked Sendable {
         var hello: Hello?
         var pongs: [ProbeAnalysis.ReceivedPong] = []
         var reports: [ReceiverReport] = []
+        var keyframeRequests = 0
         var closed: ConnectionError??
         var lastEventAt = MonotonicClock.now()
 
@@ -274,6 +275,8 @@ final class ProbeInbox: @unchecked Sendable {
                 state.pongs.append(.init(pong: pong, receivedAt: arrivedAt))
             case .message(.stats(let report), _):
                 state.reports.append(report)
+            case .message(.keyframeRequest, _):
+                state.keyframeRequests += 1
             case .message:
                 break
             case .closed(let error):
@@ -283,6 +286,14 @@ final class ProbeInbox: @unchecked Sendable {
     }
 
     var pongCount: Int { lock.withLock { state.pongs.count } }
+
+    /// Key frame requests received since the last call.
+    func takeKeyframeRequests() -> Int {
+        lock.withLock {
+            defer { state.keyframeRequests = 0 }
+            return state.keyframeRequests
+        }
+    }
 
     func takePongs() -> [ProbeAnalysis.ReceivedPong] {
         lock.withLock {
@@ -307,6 +318,11 @@ final class ProbeInbox: @unchecked Sendable {
     func secondsSinceLastEvent() -> Double {
         let last = lock.withLock { state.lastEventAt }
         return MonotonicClock.milliseconds(from: last, to: MonotonicClock.now()) / 1000
+    }
+
+    /// What `take` finds now, without waiting.
+    func take<T>(_ take: (inout State) -> T?) -> T? {
+        lock.withLock { take(&state) }
     }
 
     /// Polls until `take` returns a value.

@@ -77,7 +77,7 @@ public final class BackgroundProcess: @unchecked Sendable {
         }
         let timedOut = process.isRunning
         if timedOut { process.terminate() }
-        process.waitUntilExit()
+        ProcessExit.wait(process)
         let closeDeadline = Date().addingTimeInterval(5)
         while !(lock.withLock { outputClosed && errorClosed }) && Date() < closeDeadline {
             Thread.sleep(forTimeInterval: 0.01)

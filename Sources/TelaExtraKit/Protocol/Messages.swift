@@ -7,6 +7,8 @@ public enum Message: Equatable, Sendable {
     case pong(Pong)
     case stats(ReceiverReport)
     case probeData(ProbeData)
+    case videoFrame(VideoFrame)
+    case keyframeRequest(KeyframeRequest)
 
     public var type: MessageType {
         switch self {
@@ -15,6 +17,8 @@ public enum Message: Equatable, Sendable {
         case .pong: .pong
         case .stats: .stats
         case .probeData: .probeData
+        case .videoFrame: .videoFrame
+        case .keyframeRequest: .keyframeRequest
         }
     }
 
@@ -26,6 +30,8 @@ public enum Message: Equatable, Sendable {
         case .pong(let pong): payload = pong.encoded()
         case .stats(let report): payload = try Self.jsonEncoder.encode(report)
         case .probeData(let data): payload = data.encoded()
+        case .videoFrame(let frame): payload = frame.encoded()
+        case .keyframeRequest(let request): payload = request.encoded()
         }
         guard payload.count <= type.maximumPayload else {
             throw ProtocolError.tooLarge(type: type.rawValue, length: UInt32(clamping: payload.count), limit: type.maximumPayload)
@@ -44,7 +50,9 @@ public enum Message: Equatable, Sendable {
         case .pong: self = .pong(try Pong(payload: frame.payload))
         case .stats: self = .stats(try Self.decodeJSON(ReceiverReport.self, frame))
         case .probeData: self = .probeData(try ProbeData(payload: frame.payload))
-        case .videoFrame, .keyframeRequest, .tileUpdate: throw ProtocolError.reservedType(frame.type)
+        case .videoFrame: self = .videoFrame(try VideoFrame(payload: frame.payload))
+        case .keyframeRequest: self = .keyframeRequest(try KeyframeRequest(payload: frame.payload))
+        case .tileUpdate: throw ProtocolError.reservedType(frame.type)
         }
     }
 
@@ -155,6 +163,8 @@ public struct Pong: Equatable, Sendable {
 public enum ProbePhase: UInt8, Codable, Sendable, CaseIterable {
     case throughput = 1
     case video = 2
+    /// Real encoded video, decoded on arrival (issue #3).
+    case liveVideo = 3
 }
 
 /// Filler traffic: a small header and zero padding up to the size being simulated.
@@ -219,11 +229,33 @@ public struct ReceiverReport: Codable, Equatable, Sendable {
         public var sequence: UInt32
         public var sentAt: UInt64
         public var arrivedAt: UInt64
+        /// Live video: when the frame came out of the decoder (listener clock).
+        public var decodedAt: UInt64?
+        public var tile: UInt8?
 
-        public init(sequence: UInt32, sentAt: UInt64, arrivedAt: UInt64) {
+        public init(sequence: UInt32, sentAt: UInt64, arrivedAt: UInt64, decodedAt: UInt64? = nil, tile: UInt8? = nil) {
             self.sequence = sequence
             self.sentAt = sentAt
             self.arrivedAt = arrivedAt
+            self.decodedAt = decodedAt
+            self.tile = tile
+        }
+    }
+
+    /// Live video: how the listener's decoder did.
+    public struct DecoderSummary: Codable, Equatable, Sendable {
+        public var usingHardware: Bool?
+        public var decodeMilliseconds: LatencySummary?
+        public var framesDecoded: Int
+        public var errors: [String]
+        public var keyframeRequests: Int
+
+        public init(usingHardware: Bool?, decodeMilliseconds: LatencySummary?, framesDecoded: Int, errors: [String], keyframeRequests: Int) {
+            self.usingHardware = usingHardware
+            self.decodeMilliseconds = decodeMilliseconds
+            self.framesDecoded = framesDecoded
+            self.errors = errors
+            self.keyframeRequests = keyframeRequests
         }
     }
 
@@ -233,10 +265,11 @@ public struct ReceiverReport: Codable, Equatable, Sendable {
     public var firstArrivalAt: UInt64?
     public var firstMessageBytes: Int
     public var lastArrivalAt: UInt64?
-    /// Kept for the video phase only (one per frame); empty for throughput.
+    /// Kept for the video phases only (one per frame); empty for throughput.
     public var arrivals: [Arrival]
+    public var decoder: DecoderSummary?
 
-    public init(phase: ProbePhase, messages: Int = 0, bytes: Int = 0, firstArrivalAt: UInt64? = nil, firstMessageBytes: Int = 0, lastArrivalAt: UInt64? = nil, arrivals: [Arrival] = []) {
+    public init(phase: ProbePhase, messages: Int = 0, bytes: Int = 0, firstArrivalAt: UInt64? = nil, firstMessageBytes: Int = 0, lastArrivalAt: UInt64? = nil, arrivals: [Arrival] = [], decoder: DecoderSummary? = nil) {
         self.phase = phase
         self.messages = messages
         self.bytes = bytes
@@ -244,5 +277,6 @@ public struct ReceiverReport: Codable, Equatable, Sendable {
         self.firstMessageBytes = firstMessageBytes
         self.lastArrivalAt = lastArrivalAt
         self.arrivals = arrivals
+        self.decoder = decoder
     }
 }

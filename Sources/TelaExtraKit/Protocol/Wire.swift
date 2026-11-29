@@ -19,9 +19,10 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
     case stats = 4
     case probeData = 5
 
-    // Reserved for Phase 1: known to the parser, not sent yet.
+    // Video (issue #3).
     case videoFrame = 16
     case keyframeRequest = 17
+    // Reserved for Phase 2 (lossless updates): known to the parser, not sent yet.
     case tileUpdate = 18
 
     /// The largest payload accepted for this type.
@@ -31,6 +32,7 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
         case .ping, .pong, .keyframeRequest: 64
         case .stats: 1024 * 1024
         case .probeData: 4 * 1024 * 1024
+        // A 4096×2304 key frame at 50 Mbps is around 1–2 MB.
         case .videoFrame: 16 * 1024 * 1024
         case .tileUpdate: 32 * 1024 * 1024
         }
@@ -38,10 +40,7 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
 
     /// Types this version sends and handles.
     public var isReserved: Bool {
-        switch self {
-        case .videoFrame, .keyframeRequest, .tileUpdate: true
-        default: false
-        }
+        self == .tileUpdate
     }
 }
 

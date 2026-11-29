@@ -37,6 +37,7 @@ struct RepositoryHygieneTests {
         let mediaExtensions: Set<String> = [
             "hevc", "h265", "265", "h264", "264", "mov", "mp4", "m4v",
             "png", "jpg", "jpeg", "heic", "tiff", "tif", "bmp", "raw", "bgra", "yuv",
+            "tlxv",  // the probe's own stream files
         ]
         for path in files where mediaExtensions.contains(fileExtension(path)) {
             #expect(path.hasPrefix(fixturesFolder), "Mídia fora de \(fixturesFolder): \(path)")
@@ -71,7 +72,7 @@ struct RepositoryHygieneTests {
         let text = try #require(RepositoryFiles.text(".gitignore"))
         let lines = Set(text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
         // ".build" without the slash also matches the symbolic link that replaces the folder.
-        for required in [".build", ".swiftpm/", ".vscode/", "/_lixeira/", ".claude/*", "!.claude/settings.json", "*.hevc", "*.h264"] {
+        for required in [".build", ".swiftpm/", ".vscode/", "/_lixeira/", ".claude/*", "!.claude/settings.json", "*.hevc", "*.h264", "*.tlxv"] {
             #expect(lines.contains(required), ".gitignore sem \(required)")
         }
     }

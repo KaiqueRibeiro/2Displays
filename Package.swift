@@ -24,30 +24,34 @@ let package = Package(
             path: "Sources/TelaExtraSenderCore"
         ),
 
+        // Fictitious frames (code text drawn with CoreText) for the codec probe and the tests.
+        // Never the real screen.
+        .target(name: "SyntheticFrames", dependencies: ["TelaExtraKit"], path: "Sources/SyntheticFrames"),
+
         // Phase 0 proofs of concept.
         .executableTarget(
             name: "telaextra-probe",
-            dependencies: ["TelaExtraKit", "TelaExtraSenderCore"],
+            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "SyntheticFrames"],
             path: "Sources/telaextra-probe"
         ),
 
         // Simulated services and fictitious data for the tests (never real displays, screens or networks).
-        .target(name: "TestSupport", dependencies: ["TelaExtraKit"], path: "testes/apoio"),
+        .target(name: "TestSupport", dependencies: ["TelaExtraKit", "SyntheticFrames"], path: "testes/apoio"),
 
         .testTarget(
             name: "UnitTests",
-            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "TestSupport"],
+            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "SyntheticFrames", "TestSupport"],
             path: "testes/unidade"
         ),
         .testTarget(
             name: "SecurityTests",
-            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "TestSupport"],
+            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "SyntheticFrames", "TestSupport"],
             path: "testes/seguranca"
         ),
         // Runs the built probe as a process: scripts/verificar builds it first, in the same scratch path.
         .testTarget(
             name: "EndToEndTests",
-            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "TestSupport"],
+            dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "SyntheticFrames", "TestSupport"],
             path: "testes/e2e"
         ),
     ]
