@@ -5,9 +5,9 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 ## Fase 0 · Provas de conceito (PoC)
 
 - [x] **0.1.0** · Monitor virtual no macOS 27.2.1: aparece em Ajustes → Monitores em 2048×1152 HiDPI e aceita janelas.
-- [ ] **0.2.0** · Rede pelo Wi-Fi: os dois Macs se encontram e medem vazão, atraso e jitter, inclusive os picos do `awdl0`.
+- [x] **0.2.0** · Rede pelo Wi-Fi: os dois Macs se encontram e medem vazão, atraso e jitter, inclusive os picos do `awdl0`.
 - [ ] **0.3.0** · Codificação no M2 e decodificação por hardware no iMac, em 4096×2304@60 (e o plano B de duas faixas).
-- [ ] Rede pela ponte Thunderbolt (quando o cabo chegar).
+- [ ] Rede sem `awdl0` e por cabo (Thunderbolt ou Ethernet), quando o dono decidir (#6).
 
 ## Fase 1 · Primeira versão, só vídeo (Alpha)
 

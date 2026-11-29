@@ -45,6 +45,10 @@ enum DisplayCommand {
             Output.usageError("Opção desconhecida: \(unknown.joined(separator: " "))")
             return ExitCode.usage
         }
+        if let option = options.missingValue(values) {
+            Output.usageError("\(option) precisa de um valor")
+            return ExitCode.usage
+        }
         let variantName = options.value("--variant") ?? "a"
         guard let variant = VirtualDisplayConfiguration.Variant(rawValue: variantName) else {
             Output.usageError("Variante inválida: \(variantName) (use a ou b)")

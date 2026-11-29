@@ -36,7 +36,10 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 scripts/verificar           # build arm64 + x86_64, testes de unidade e de segurança
 scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
 scripts/probe <comando>     # compila e roda o telaextra-probe no MacBook (scripts/probe help)
+scripts/imac <comando>      # compila para o iMac (x86_64), envia para ~/TelaExtra/ e roda lá por ssh imac
 ```
+
+- **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
 
 - **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
 - **Build do VS Code:**

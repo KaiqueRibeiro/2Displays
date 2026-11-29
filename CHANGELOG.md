@@ -4,6 +4,32 @@ Todas as mudanças relevantes do TelaExtra ficam aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.2.0] · PoC · 2026-11-29
+
+### Adicionado
+- Protocolo de mensagens (#2):
+  - quadro `magic + versão + tipo + tamanho`, big-endian, com limite de tamanho por tipo, conferido antes de ler o conteúdo;
+  - os tipos `hello`, `ping`, `pong`, `stats` e `probeData`, com os da Fase 1 reservados.
+- Transporte TCP pelo Network.framework:
+  - sem Nagle, com keepalive e sem peer-to-peer (AWDL);
+  - anúncio e busca no Bonjour (`_telaextra._tcp`, `role=probe`), ou IP e porta à mão;
+  - a interface em uso no relatório (Wi-Fi, cabo).
+  - Dentro dos testes: só loopback e nada de Bonjour.
+- `ClockSync`: desvio entre os relógios dos dois Macs no estilo NTP, com o menor RTT como referência e a deriva interpolada.
+- Estatísticas: p50, p95, p99, máximo, histograma e detecção de picos periódicos (a assinatura do `awdl0`).
+- `telaextra-probe net-listen` (iMac) e `net-run` (MacBook):
+  - as medições: ping a 60 Hz, vazão saturada e vídeo simulado a 25 e 50 Mbps;
+  - o estado do `awdl0` e do processo do Controle Universal dos dois lados;
+  - saída em tabela ou em JSON.
+- `scripts/imac`: compila para o iMac, envia por `scp` e roda por `ssh imac`.
+- Simulados `LoopbackPair` e `ThrottledLink` (normal, lento, travado, queda) para os testes ponta a ponta.
+
+### Corrigido
+- Opção sem valor (`--seconds` no fim, por exemplo) agora é erro de uso em todos os comandos da sonda.
+
+### Medido
+- Wi-Fi 5 GHz, MacBook → iMac: o Controle Universal ligado piora tudo. Mesmo desligado, os picos de 200–400 ms do `awdl0` vêm duas vezes por segundo (detalhes no `NOTES.md`).
+
 ## [0.1.0] · PoC · 2026-11-28
 
 ### Adicionado

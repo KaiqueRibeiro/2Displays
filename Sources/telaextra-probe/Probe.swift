@@ -10,7 +10,7 @@ enum ExitCode {
 
 @MainActor
 enum Probe {
-    nonisolated static let version = "0.1.0"
+    nonisolated static let version = "0.2.0"
 
     static let usage = """
     Uso: telaextra-probe <comando> [opções]
@@ -21,6 +21,19 @@ enum Probe {
         --seconds <N>         Tempo com o monitor ligado (padrão do --check: 20).
         --variant <a|b>       a: modo 2048×1152 em pontos; b: o mesmo + 4096×2304 (padrão: a).
         --dry-run             Só imprime o descritor, sem criar nada.
+      net-listen              Escuta a sonda de rede (no iMac) e se anuncia no Bonjour.
+        --port <N>            Porta TCP (padrão: 47811; 0 escolhe uma livre).
+        --no-bonjour          Não se anuncia: o net-run precisa de --host.
+        --once                Encerra depois da primeira sessão.
+        --seconds <N>         Tempo máximo escutando.
+      net-run                 Mede a rede até o net-listen (no MacBook): ping, vazão e vídeo simulado.
+        --host <nome ou IP>   Sem ele, procura o net-listen no Bonjour.
+        --port <N>            Porta TCP (padrão: 47811).
+        --ping-seconds <N>    Ping a 60 Hz (padrão: 60; 0 pula).
+        --throughput-seconds <N>  Vazão saturada (padrão: 10; 0 pula).
+        --video-seconds <N>   Cada carga de vídeo simulado (padrão: 20; 0 pula).
+        --video-mbps <lista>  Bitrates do vídeo simulado (padrão: 25,50).
+        --json                Relatório em JSON.
       version                 Mostra a versão.
     """
 
@@ -33,6 +46,10 @@ enum Probe {
         switch command {
         case "display":
             return DisplayCommand.run(options)
+        case "net-listen":
+            return NetCommands.listen(options)
+        case "net-run":
+            return NetCommands.run(options)
         case "version", "--version":
             Output.line("telaextra-probe \(version)")
             return ExitCode.ok
@@ -61,6 +78,15 @@ struct Options {
     func value(_ name: String) -> String? {
         guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// The first option among `valueOptions` written without its value (last, or followed by another option).
+    func missingValue(_ valueOptions: Set<String>) -> String? {
+        for (index, argument) in arguments.enumerated() where valueOptions.contains(argument) {
+            let next = arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
+            if next == nil || next!.hasPrefix("--") { return argument }
+        }
+        return nil
     }
 
     /// Options that no subcommand declared, for a clear usage error.

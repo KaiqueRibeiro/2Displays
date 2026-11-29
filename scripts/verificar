@@ -44,8 +44,9 @@ etapa "Unidade e segurança" \
 
 if [[ "$com_e2e" == 1 ]]; then
   if compgen -G "$raiz/testes/e2e/*.swift" > /dev/null; then
+    # Um teste de cada vez: os de rede medem tempo, e a vazão saturada de um atrapalharia os outros.
     etapa "Ponta a ponta (loopback)" \
-      swift_test --filter 'EndToEndTests'
+      swift_test --filter 'EndToEndTests' --no-parallel
   else
     nomes+=("Ponta a ponta (sem testes em testes/e2e/*.swift)")
     resultados+=("✗")
