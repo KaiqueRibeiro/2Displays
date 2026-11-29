@@ -83,7 +83,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
     2. o `awdl0` parado;
     3. a rede da casa no canal do AWDL (149 ou 44, em vez do 52).
 
-    As três opções mexem no sistema ou no roteador, então ficam para o dono decidir.
+    As três opções mexem no sistema ou no roteador, então ficam para o dono decidir. A medição delas está na issue #6, junto com a Ethernet (o MacBook Air precisa de um adaptador USB-C).
   - **Fila do emissor:** chegou a 4,6 MB a 50 Mbps. O descarte de quadros antes do codificador (decisão de 2026-11-28) é necessário.
 
 ### 2026-11-28 · Monitor virtual (#1), MacBook, macOS 27.2.1 (26B131)
