@@ -139,6 +139,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 - **Extensão Swift do VS Code:** compila numa `.build/` dentro da pasta do projeto, que é sincronizada pelo iCloud. O `.gitignore` tira a pasta do Git, mas não da sincronização.
   - **Correção (2026-11-29):** a `.build` virou um atalho para `~/Library/Caches/TelaExtra/build/vscode`, e um teste de segurança confere o atalho (veja "Build do VS Code" no `AGENTS.md`).
   - **Cuidado:** se o sistema limpar os caches, o atalho fica quebrado e a extensão não compila. O teste acusa, e um `mkdir -p` da pasta de destino resolve.
+  - **Sobra da troca:** o iCloud deixou uma pasta vazia `.build 2` na raiz minutos depois da troca. Ela foi para `_lixeira/raiz/`, e a conferência de cópias "nome 2" passou a olhar pastas também, não só arquivos.
 
 ## Depois de atualizar o macOS ou o OCLP
 
