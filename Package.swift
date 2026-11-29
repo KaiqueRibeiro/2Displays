@@ -9,6 +9,8 @@ let package = Package(
     products: [
         .library(name: "TelaExtraKit", targets: ["TelaExtraKit"]),
         .executable(name: "telaextra-probe", targets: ["telaextra-probe"]),
+        .executable(name: "TelaExtraSender", targets: ["TelaExtraSender"]),
+        .executable(name: "TelaExtraReceiver", targets: ["TelaExtraReceiver"]),
     ],
     targets: [
         // Shared by sender (arm64) and receiver (x86_64): protocol, transport, codec, stats.
@@ -33,6 +35,19 @@ let package = Package(
             name: "telaextra-probe",
             dependencies: ["TelaExtraKit", "TelaExtraSenderCore", "SyntheticFrames"],
             path: "Sources/telaextra-probe"
+        ),
+
+        // The apps. scripts/empacotar puts each binary into its .app with Resources/<app>/Info.plist
+        // and signs it: the sender for the MacBook (arm64), the receiver for the iMac (x86_64).
+        .executableTarget(
+            name: "TelaExtraSender",
+            dependencies: ["TelaExtraKit", "TelaExtraSenderCore"],
+            path: "Sources/TelaExtraSender"
+        ),
+        .executableTarget(
+            name: "TelaExtraReceiver",
+            dependencies: ["TelaExtraKit"],
+            path: "Sources/TelaExtraReceiver"
         ),
 
         // Simulated services and fictitious data for the tests (never real displays, screens or networks).

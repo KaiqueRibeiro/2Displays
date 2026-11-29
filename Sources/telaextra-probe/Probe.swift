@@ -1,4 +1,5 @@
 import Foundation
+import TelaExtraKit
 
 /// Exit codes shared by every subcommand.
 enum ExitCode {
@@ -10,7 +11,7 @@ enum ExitCode {
 
 @MainActor
 enum Probe {
-    nonisolated static let version = "0.3.0"
+    nonisolated static let version = TelaExtra.version
 
     static let usage = """
     Uso: telaextra-probe <comando> [opções]
