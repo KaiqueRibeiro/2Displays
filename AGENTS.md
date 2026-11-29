@@ -27,6 +27,8 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 | `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado (monitor virtual, captura, Metal). |
 | `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) para a sonda de codec e os testes. Nunca a tela real. |
 | `Sources/telaextra-probe/` | CLI das provas de conceito da Fase 0. |
+| `Sources/TelaExtraSender/`, `Sources/TelaExtraReceiver/` | Os apps: `TelaExtra.app` (emissor, arm64) e `TelaExtra Receptor.app` (receptor, x86_64). |
+| `Resources/Sender/`, `Resources/Receiver/` | Os modelos de `Info.plist` dos apps; o `scripts/empacotar` preenche a versão. |
 | `testes/unidade/`, `testes/seguranca/`, `testes/e2e/` | Alvos `UnitTests`, `SecurityTests` e `EndToEndTests` (Swift Testing). |
 | `testes/apoio/` | Alvo `TestSupport`: os simulados (fonte de quadros sintética, loopback, link lento) e os dados fictícios. |
 | `docs/` | `roadmap.md` e `testes/roteiro.md` (roteiro manual do dono). |
@@ -38,7 +40,13 @@ scripts/verificar           # build arm64 + x86_64, testes de unidade e de segur
 scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
 scripts/probe <comando>     # compila e roda o telaextra-probe no MacBook (scripts/probe help)
 scripts/imac <comando>      # compila para o iMac (x86_64), envia para ~/TelaExtra/ e roda lá por ssh imac
+scripts/empacotar           # monta os apps em release, assina com "TelaExtra Dev", instala no MacBook e no iMac
+scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina ad hoc e só confere (os testes usam)
 ```
+
+- **Versão:** um lugar só, `Sources/TelaExtraKit/Version.swift` (`TelaExtra.version`). A sonda usa essa constante, e o `scripts/empacotar` lê a mesma linha para os `Info.plist`.
+- **Assinatura:** só o dono roda o `scripts/empacotar` sem `--check`. Na primeira vez, o macOS pede a senha dele para o `codesign` usar a chave. Dentro dos testes, o script recusa tudo que não for o `--check`.
+- **Autoteste do receptor:** o MacBook não tem o Rosetta, então o app x86_64 só roda no iMac. O `scripts/empacotar` roda o `--self-test` do receptor lá, depois de instalar.
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
 - **Medição de codec:**
