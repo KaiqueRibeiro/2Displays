@@ -42,4 +42,33 @@ public enum RepositoryFiles {
         guard let data = try? Data(contentsOf: root.appendingPathComponent(relativePath)) else { return nil }
         return String(data: data, encoding: .utf8)
     }
+
+    /// What is wrong with `<root>/.build`, or nil when it is fine.
+    ///
+    /// The Swift extension for VS Code builds in `.build`, and iCloud syncs the project folder.
+    /// So `.build` is either absent or a symbolic link to an existing folder outside the project.
+    public static func buildFolderProblem(root: URL = root()) -> String? {
+        let manager = FileManager.default
+        let link = root.appendingPathComponent(".build").path
+
+        // attributesOfItem does not follow the link: it describes .build itself.
+        guard let type = (try? manager.attributesOfItem(atPath: link))?[.type] as? FileAttributeType else {
+            return nil
+        }
+        guard type == .typeSymbolicLink else {
+            return ".build é uma pasta dentro do projeto, e o iCloud sincroniza a pasta do projeto"
+        }
+
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: link, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return ".build é um atalho quebrado: o destino não existe ou não é uma pasta"
+        }
+
+        let target = URL(fileURLWithPath: link).resolvingSymlinksInPath().path
+        let base = root.resolvingSymlinksInPath().path
+        if target == base || target.hasPrefix(base + "/") {
+            return ".build é um atalho para uma pasta dentro do projeto, que o iCloud sincroniza"
+        }
+        return nil
+    }
 }

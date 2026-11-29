@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+import TelaExtraKit
+import TestSupport
+@testable import TelaExtraSenderCore
+
+/// Runs the built `telaextra-probe` as a process. It never creates a display here: the dry run
+/// creates nothing, and the real run is refused because the child is marked as a test.
+@Suite("telaextra-probe display (CLI)", .serialized)
+struct ProbeDisplayCLITests {
+    struct DryRun: Decodable {
+        var configuration: VirtualDisplayConfiguration
+        var targetPoints: PixelSize
+        var targetPixels: PixelSize
+    }
+
+    func probe() throws -> URL {
+        try #require(
+            BuildProducts.executable("telaextra-probe"),
+            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+        )
+    }
+
+    @Test("--dry-run prints the standard descriptor as JSON")
+    func dryRun() throws {
+        let result = try ProcessRunner.run(probe(), ["display", "--dry-run"])
+        #expect(result.exitCode == 0, "stderr: \(result.standardError)")
+        let report = try JSONDecoder().decode(DryRun.self, from: Data(result.standardOutput.utf8))
+        #expect(report.configuration == .standard(variant: .a))
+        #expect(report.targetPoints == PixelSize(width: 2048, height: 1152))
+        #expect(report.targetPixels == PixelSize(width: 4096, height: 2304))
+    }
+
+    @Test("--variant b is passed through to the descriptor")
+    func variantB() throws {
+        let result = try ProcessRunner.run(probe(), ["display", "--dry-run", "--variant", "b"])
+        #expect(result.exitCode == 0)
+        let report = try JSONDecoder().decode(DryRun.self, from: Data(result.standardOutput.utf8))
+        #expect(report.configuration == .standard(variant: .b))
+    }
+
+    @Test("--check is refused inside the tests, and no display appears")
+    @MainActor
+    func checkRefused() throws {
+        let before = Set(DisplayInspector.onlineDisplays())
+        let result = try ProcessRunner.run(probe(), ["display", "--check", "--seconds", "1"])
+        #expect(result.exitCode == 4)
+        #expect(result.standardError.contains("testes/apoio/"))
+        #expect(result.standardOutput.isEmpty)
+        #expect(Set(DisplayInspector.onlineDisplays()) == before)
+    }
+
+    @Test("Invalid options are usage errors", arguments: [
+        ["display", "--unknown"],
+        ["display", "--variant", "c"],
+        ["display", "--seconds", "0"],
+        ["display", "--seconds", "abc"],
+        ["nonexistent"],
+        [],
+    ])
+    func usageErrors(arguments: [String]) throws {
+        let result = try ProcessRunner.run(probe(), arguments)
+        #expect(result.exitCode == 2, "argumentos: \(arguments)")
+        #expect(result.standardError.contains("Uso: telaextra-probe"))
+    }
+
+    @Test("version prints the probe version")
+    func version() throws {
+        let result = try ProcessRunner.run(probe(), ["version"])
+        #expect(result.exitCode == 0)
+        #expect(result.standardOutput.hasPrefix("telaextra-probe "))
+    }
+}

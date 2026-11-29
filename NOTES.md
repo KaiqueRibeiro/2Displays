@@ -23,6 +23,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-28 | O receptor escuta e se anuncia no Bonjour (`_telaextra._tcp`); o emissor procura e conecta | Casa com o "receptor aguardando conexão" da Fase 3. |
 | 2026-11-28 | Pareamento (código de 6 dígitos) e TLS-PSK já na Fase 1 | Sem isso, qualquer aparelho da rede poderia se anunciar como receptor e receber a tela. Na Fase 4, o iMac controlaria o MacBook. |
 | 2026-11-28 | O receptor decodifica todos os quadros e exibe o mais recente. O descarte acontece no emissor, antes do codificador. | O stream só com P-frames depende do quadro anterior: descartar no receptor corromperia a imagem até o próximo keyframe. |
+| 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
 
@@ -39,6 +40,26 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
 
 ## Números medidos
+
+### 2026-11-28 · Monitor virtual (#1), MacBook, macOS 27.2.1 (26B131)
+
+- **Comando:** `telaextra-probe display --check --seconds 20 --variant a`.
+- **Variante A** (um modo 2048×1152@60 em pontos, `hiDPI = 1`): **funcionou de primeira.** A variante B não foi necessária e fica como reserva.
+  - O monitor já aparece no modo **2048×1152 pt / 4096×2304 px @ 60 Hz** (HiDPI): foi o modo inicial, sem precisar trocar.
+  - `NSScreen.backingScaleFactor` = 2.
+  - Ele entra no arranjo à direita da tela interna, a partir de x = 1710 pt (a largura da tela interna).
+  - Aparece logo depois do `initWithDescriptor:` + `applySettings:` (menos de 50 ms na espera da sonda).
+  - Some ao liberar o objeto: confirmado pelo `CGGetOnlineDisplayList`.
+- **Modos oferecidos:** 24 no total, 15 usáveis no desktop. Os de interesse:
+  - 2048×1152 pt / 4096×2304 px (HiDPI);
+  - 2048×1152 pt / 2048×1152 px;
+  - 4096×2304 pt / 4096×2304 px.
+  - Os outros são resoluções menores, de 800×600 a 1920×1080, e as variantes HiDPI delas, que o macOS gera sozinho.
+- **Espaço de cor informado:** `kCGColorSpaceSRGB`, apesar das primárias Display P3 no descritor.
+  - **Consequência:** os apps desenham em sRGB no monitor virtual. Os bytes capturados são sRGB.
+  - **Para a Fase 1:** o receptor deve marcar a `CAMetalLayer` como sRGB, para o iMac (P3) converter na saída. Isso não muda os bytes da textura, que é onde se faz a comparação pixel a pixel da Fase 2.
+  - **Em aberto:** conferir na Fase 1 se as primárias são ignoradas de fato ou só o nome do espaço de cor é genérico.
+- **Tipos da API privada no 27.2.1:** a largura e a altura do `CGVirtualDisplayMode` são `unsigned int`. O cabeçalho do DeskPad declara `NSUInteger`, o que funciona no arm64 por acaso de registrador.
 
 ### 2026-11-28 · Sondas rápidas no MacBook (antes do código)
 
@@ -65,12 +86,18 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 
 - **Swift Testing só com as Command Line Tools:** o Swift Build não acha o plugin de macros, que fica em `usr/lib/swift/host/plugins/testing`. Contorno: `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`, que o `scripts/verificar` já passa. O sistema de build antigo (`--build-system native`) nem acha o módulo `Testing`.
 - **Permissões do agente:** o Auto Mode recusa que o agente grave o `.claude/settings.json`. Quem instala e muda esse arquivo é o dono.
+- **Testes que abrem processos:** a suíte precisa de `.serialized`, e o `ProcessRunner` fecha no pai a ponta de escrita dos pipes.
+  - **O que aconteceu:** com testes em paralelo, um filho herdava a ponta de escrita do pipe de outro teste, a leitura nunca recebia o fim de arquivo e o `swift test` travou (2026-11-28).
+  - **Proteção:** a espera tem prazo e gera erro, em vez de travar.
+- **Extensão Swift do VS Code:** compila numa `.build/` dentro da pasta do projeto, que é sincronizada pelo iCloud. O `.gitignore` tira a pasta do Git, mas não da sincronização.
+  - **Correção (2026-11-29):** a `.build` virou um atalho para `~/Library/Caches/TelaExtra/build/vscode`, e um teste de segurança confere o atalho (veja "Build do VS Code" no `AGENTS.md`).
+  - **Cuidado:** se o sistema limpar os caches, o atalho fica quebrado e a extensão não compila. O teste acusa, e um `mkdir -p` da pasta de destino resolve.
 
 ## Depois de atualizar o macOS ou o OCLP
 
 Confira e anote aqui, com a data e as versões:
 
-1. A sonda do monitor virtual (`telaextra-probe display --check`): as classes, os seletores, o modo HiDPI 2048×1152 e o `backingScaleFactor`.
+1. A sonda do monitor virtual (`scripts/probe display --check`): as classes, os seletores, o modo HiDPI 2048×1152 e o `backingScaleFactor`.
 2. A sonda de codificação no MacBook: o `hevc.rtvc` ainda existe? E o tempo de codificação?
 3. A sonda de decodificação no iMac: ainda é por hardware? E o tempo de decodificação?
 4. O `scripts/verificar --e2e` inteiro.

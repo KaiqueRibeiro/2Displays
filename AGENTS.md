@@ -35,9 +35,14 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 ```bash
 scripts/verificar           # build arm64 + x86_64, testes de unidade e de segurança
 scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
+scripts/probe <comando>     # compila e roda o telaextra-probe no MacBook (scripts/probe help)
 ```
 
 - **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
+- **Build do VS Code:**
+  - A extensão Swift compila em `.build`, que é um atalho para `~/Library/Caches/TelaExtra/build/vscode`.
+  - O teste de segurança falha em três casos: se a `.build` voltar a ser uma pasta dentro do projeto, se o atalho apontar para dentro dele ou se estiver quebrado.
+  - Para refazer o atalho, tire a `.build` do caminho (mova a pasta para `~/Library/Caches/TelaExtra/build/vscode`, se ela ainda não existir) e rode `mkdir -p ~/Library/Caches/TelaExtra/build/vscode` e `ln -s ~/Library/Caches/TelaExtra/build/vscode .build`.
 - **Swift Testing sem Xcode:** o `swift test` precisa de `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`. O `verificar` já passa.
 - **iMac:** por SSH, com o apelido `imac` (`ssh imac …`, `scp … imac:…`).
 
@@ -48,7 +53,8 @@ scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolb
   - nenhuma mídia fora de `testes/apoio/fixtures/`;
   - nenhum caminho pessoal absoluto;
   - nenhum segredo em log;
-  - nenhuma cópia "nome 2".
+  - nenhuma cópia "nome 2";
+  - a `.build` do VS Code fora da sincronização do iCloud.
 - **Ponta a ponta:** não há interface web, então o Playwright da base não se aplica. Os testes ponta a ponta são de loopback:
   - quadros sintéticos → VideoToolbox real → TCP em 127.0.0.1 → decodificação → comparação;
   - o CLI e os apps são rodados como processos, com `TELAEXTRA_TEST=1`.
