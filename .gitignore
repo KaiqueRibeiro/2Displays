@@ -1,6 +1,8 @@
-# Build do Swift (o verificar usa ~/Library/Caches/TelaExtra/build; estas são para ferramentas que criam na pasta)
-.build/
+# Build do Swift (o verificar usa ~/Library/Caches/TelaExtra/build; estas são para ferramentas que criam na pasta).
+# A .build do VS Code é um atalho para fora do iCloud: sem a barra, a regra também pega o atalho.
+.build
 .swiftpm/
+.vscode/
 *.xcodeproj/
 xcuserdata/
 DerivedData/

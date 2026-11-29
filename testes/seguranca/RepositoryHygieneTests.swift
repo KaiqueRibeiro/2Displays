@@ -70,9 +70,16 @@ struct RepositoryHygieneTests {
     func gitignore() throws {
         let text = try #require(RepositoryFiles.text(".gitignore"))
         let lines = Set(text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
-        for required in [".build/", ".swiftpm/", "/_lixeira/", ".claude/*", "!.claude/settings.json", "*.hevc", "*.h264"] {
+        // ".build" without the slash also matches the symbolic link that replaces the folder.
+        for required in [".build", ".swiftpm/", ".vscode/", "/_lixeira/", ".claude/*", "!.claude/settings.json", "*.hevc", "*.h264"] {
             #expect(lines.contains(required), ".gitignore sem \(required)")
         }
+    }
+
+    @Test("The VS Code build folder stays out of iCloud sync")
+    func buildFolderOutsideSync() {
+        let problem = RepositoryFiles.buildFolderProblem()
+        #expect(problem == nil, "\(problem ?? ""). Veja \"Build do VS Code\" no AGENTS.md.")
     }
 
     @Test("No \"name 2\" copies left by iCloud sync")
