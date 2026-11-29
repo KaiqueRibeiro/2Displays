@@ -55,6 +55,8 @@ struct ProbeDisplayCLITests {
         ["display", "--variant", "c"],
         ["display", "--seconds", "0"],
         ["display", "--seconds", "abc"],
+        ["display", "--seconds"],
+        ["display", "--variant", "--check"],
         ["nonexistent"],
         [],
     ])
