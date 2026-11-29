@@ -30,6 +30,17 @@ public final class LoopbackPair: @unchecked Sendable {
         }
     }
 
+    /// A listener that answers like `decode --listen` (`StreamReceiver`).
+    public static func streamReceiver(options: StreamReceiver.Options, onDecoded: (@Sendable (VideoFrame, DecodedFrame) -> Void)? = nil) async throws -> LoopbackPair {
+        try await start { connection in
+            let receiver = StreamReceiver(connection: connection, options: options, hello: {
+                Hello(role: .listener, probeVersion: "teste", osVersion: "macOS fictício", architecture: "x86_64", system: FakeSystem.quiet)
+            }, onDecoded: onDecoded)
+            ResponderRegistry.shared.keep(receiver)
+            receiver.run { _ in ResponderRegistry.shared.release(receiver) }
+        }
+    }
+
     public func connect(port: UInt16? = nil) throws -> MessageConnection {
         try MessageConnection.connect(host: "127.0.0.1", port: port ?? self.port)
     }
@@ -49,18 +60,18 @@ public enum FakeSystem {
     }
 }
 
-/// Keeps responders alive while their connection is open.
+/// Keeps responders and receivers alive while their connection is open.
 final class ResponderRegistry: @unchecked Sendable {
     static let shared = ResponderRegistry()
     private let lock = NSLock()
-    private var responders: [ObjectIdentifier: ProbeResponder] = [:]
+    private var objects: [ObjectIdentifier: AnyObject] = [:]
 
-    func keep(_ responder: ProbeResponder) {
-        lock.withLock { responders[ObjectIdentifier(responder)] = responder }
+    func keep(_ object: AnyObject) {
+        lock.withLock { objects[ObjectIdentifier(object)] = object }
     }
 
-    func release(_ responder: ProbeResponder) {
-        lock.withLock { responders[ObjectIdentifier(responder)] = nil }
+    func release(_ object: AnyObject) {
+        lock.withLock { objects[ObjectIdentifier(object)] = nil }
     }
 }
 

@@ -17,6 +17,7 @@ dist/
 *.h265
 *.bgra
 *.yuv
+*.tlxv
 
 # Cópias "nome 2" da sincronização do iCloud, para o dono conferir antes de apagar
 /_lixeira/

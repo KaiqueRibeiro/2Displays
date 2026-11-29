@@ -72,8 +72,8 @@ public final class ProbeResponder: @unchecked Sendable {
             } else {
                 reports[data.phase] = report
             }
-        case .pong, .stats:
-            // Only the sender receives these.
+        case .pong, .stats, .videoFrame, .keyframeRequest:
+            // Not part of the network probe.
             break
         }
     }

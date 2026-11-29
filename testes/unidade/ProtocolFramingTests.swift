@@ -15,6 +15,14 @@ struct ProtocolFramingTests {
         )),
         .probeData(ProbeData(phase: .throughput, sequence: 42, sentAt: 5, isLast: false, totalPayload: 1000)),
         .probeData(ProbeData(phase: .video, sequence: 1, sentAt: 6, isLast: true, paddingCount: 0)),
+        .videoFrame(VideoFrame(
+            tile: 1, tileCount: 2, codec: .hevc, flags: [.keyFrame, .last], sequence: 7, captureTime: 123,
+            rect: TileRect(x: 2048, y: 0, width: 2048, height: 2304),
+            parameterSets: [Data([0x40, 0x01, 1]), Data([0x42, 0x01, 2]), Data([0x44, 0x01, 3])],
+            nalUnits: NALUnits.join([Data([0x26, 0x01, 9, 9]), Data([0x02, 0x01, 8])])
+        )),
+        .videoFrame(VideoFrame(codec: .h264, flags: [], sequence: 8, captureTime: 456, rect: TileRect(x: 0, y: 0, width: 640, height: 360), parameterSets: [], nalUnits: NALUnits.join([Data([0x41, 7])]))),
+        .keyframeRequest(KeyframeRequest(lastDecoded: 41)),
     ]
 
     @Test("Each message type survives the round trip", arguments: samples)
@@ -62,8 +70,9 @@ struct ProtocolFramingTests {
         #expect(try message.encoded().count == frameBytes)
     }
 
-    @Test("The Phase 1 types are known but not handled yet")
+    @Test("The Phase 2 type is known but not handled yet")
     func reservedTypes() throws {
+        #expect(MessageType.allCases.filter(\.isReserved) == [.tileUpdate])
         for type in MessageType.allCases where type.isReserved {
             let frame = try Frame.decode(Frame(type: type, payload: Data([1, 2, 3])).encoded())
             #expect(frame.type == type)

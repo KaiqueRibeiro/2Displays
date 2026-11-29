@@ -20,6 +20,24 @@ public enum ProcessRunnerError: Error, CustomStringConvertible {
     }
 }
 
+/// Waits for a child to end without `waitUntilExit()`.
+///
+/// `waitUntilExit()` waits for a notification on the run loop of the thread that launched the
+/// process. In an `async` test the code moves to another thread after an `await`, and the wait
+/// never ends (2026-11-29). `isRunning` does not depend on that.
+public enum ProcessExit {
+    public static func wait(_ process: Process, timeout: TimeInterval = 10) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+            while process.isRunning { Thread.sleep(forTimeInterval: 0.01) }
+        }
+    }
+}
+
 /// Suites that use this must be `.serialized`: a child spawned in parallel inherits the write end of
 /// the other tests' pipes, and their readers would never see end-of-file while it lives.
 public enum ProcessRunner {
@@ -64,7 +82,7 @@ public enum ProcessRunner {
         if timedOut {
             process.terminate()
         }
-        process.waitUntilExit()
+        ProcessExit.wait(process)
 
         let grace: TimeInterval = 5
         guard group.wait(timeout: .now() + grace) == .success else {

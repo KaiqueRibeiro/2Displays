@@ -10,7 +10,7 @@ enum ExitCode {
 
 @MainActor
 enum Probe {
-    nonisolated static let version = "0.2.0"
+    nonisolated static let version = "0.3.0"
 
     static let usage = """
     Uso: telaextra-probe <comando> [opções]
@@ -34,6 +34,30 @@ enum Probe {
         --video-seconds <N>   Cada carga de vídeo simulado (padrão: 20; 0 pula).
         --video-mbps <lista>  Bitrates do vídeo simulado (padrão: 25,50).
         --json                Relatório em JSON.
+      encode                  Codifica quadros sintéticos (no MacBook) e grava os streams.
+                              Sem --codec, --mode, --size e --tiles: a matriz inteira da issue #3.
+        --codec <hevc|h264>   Codec (padrão: hevc).
+        --mode <normal|low-latency>  O codificador comum ou o de baixa latência (padrão: normal).
+        --size <LxA>          Tamanho do quadro inteiro (padrão: 4096x2304).
+        --tiles <N>           Faixas verticais, uma sessão cada (padrão: 1).
+        --mbps <lista>        Bitrate total (padrão: 25,50).
+        --seconds <N>         Duração; a primeira metade rola (padrão: 10).
+        --output <pasta>      Onde gravar (padrão: ~/Library/Caches/TelaExtra/probe/streams).
+        --json                Resultado em JSON.
+      decode <arquivos>       Decodifica streams a 60 fps (no iMac) e mede o hardware e os tempos.
+        --dir <pasta>         Todos os streams da pasta (as faixas juntas).
+        --allow-sw            Aceita decodificação por software (só para diagnóstico).
+        --no-pace             O mais rápido possível, sem o ritmo de 60 fps.
+        --json                Resultado em JSON.
+      decode --listen         Recebe o vídeo ao vivo do stream e decodifica (no iMac).
+        --port <N>            Porta TCP (padrão: 47812; 0 escolhe uma livre).
+        --no-bonjour --once --seconds <N>  Como no net-listen.
+      stream                  Codifica e envia ao vivo até o decode --listen (no MacBook).
+        --host <nome ou IP>   Sem ele, procura o decode --listen no Bonjour.
+        --port <N>            Porta TCP (padrão: 47812).
+        --codec --mode --size --tiles --mbps  Como no encode (um bitrate só).
+        --seconds <N>         Duração (padrão: 20).
+        --json                Relatório em JSON.
       version                 Mostra a versão.
     """
 
@@ -50,6 +74,12 @@ enum Probe {
             return NetCommands.listen(options)
         case "net-run":
             return NetCommands.run(options)
+        case "encode":
+            return CodecCommands.encode(options)
+        case "decode":
+            return CodecCommands.decode(options)
+        case "stream":
+            return CodecCommands.stream(options)
         case "version", "--version":
             Output.line("telaextra-probe \(version)")
             return ExitCode.ok
@@ -87,6 +117,18 @@ struct Options {
             if next == nil || next!.hasPrefix("--") { return argument }
         }
         return nil
+    }
+
+    /// Arguments that are neither options nor option values (file names, for example).
+    func positionals(allowedValues: Set<String>) -> [String] {
+        var positionals: [String] = []
+        var skipNext = false
+        for argument in arguments {
+            if skipNext { skipNext = false; continue }
+            if allowedValues.contains(argument) { skipNext = true; continue }
+            if !argument.hasPrefix("-") { positionals.append(argument) }
+        }
+        return positionals
     }
 
     /// Options that no subcommand declared, for a clear usage error.

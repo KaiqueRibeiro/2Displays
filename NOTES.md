@@ -23,6 +23,10 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-28 | O receptor escuta e se anuncia no Bonjour (`_telaextra._tcp`); o emissor procura e conecta | Casa com o "receptor aguardando conexão" da Fase 3. |
 | 2026-11-28 | Pareamento (código de 6 dígitos) e TLS-PSK já na Fase 1 | Sem isso, qualquer aparelho da rede poderia se anunciar como receptor e receber a tela. Na Fase 4, o iMac controlaria o MacBook. |
 | 2026-11-28 | O receptor decodifica todos os quadros e exibe o mais recente. O descarte acontece no emissor, antes do codificador. | O stream só com P-frames depende do quadro anterior: descartar no receptor corromperia a imagem até o próximo keyframe. |
+| 2026-11-29 | Fase 1 com HEVC Main pelo codificador comum (`ave.hevc`), uma faixa de 4096×2304 (nível 6.0), 25 Mbps iniciais | Medido no #3: é o único que sustenta 60 fps no M2, com 17 ms de codificação. O iMac decodifica o nível 6.0 por hardware em 4 ms. O `rtvc` de baixa latência fica em 42–49 fps. |
+| 2026-11-29 | Os quadros vão ao codificador a 60 Hz sem esperar a saída do anterior | Esperando cada quadro, a vazão fica presa à latência: 34–40 fps. Sem esperar, o `ave.hevc` sustenta 60 fps com até 5 quadros dentro dele. |
+| 2026-11-29 | O arquivo de stream (`.tlxv`) é a mesma sequência de mensagens `videoFrame` do fio | O mesmo leitor serve aos arquivos do `decode` e ao vivo. Os arquivos ficam em `~/Library/Caches/TelaExtra/probe/` e nunca entram no Git (`.gitignore` e teste de higiene). |
+| 2026-11-29 | O decodificador recria a sessão no keyframe seguinte a um erro do VideoToolbox | Lixo no stream não pode deixar o receptor travado. O teste de fuzz confere que um keyframe volta a decodificar. |
 | 2026-11-29 | TCP sem Nagle (`noDelay`), com keepalive, e sem peer-to-peer (`includePeerToPeer = false`) | Cada mensagem sai na hora. O tráfego passa pelo Wi-Fi da casa ou pelo cabo, nunca pelo AWDL. |
 | 2026-11-29 | Os tempos de cada lado vêm do relógio monotônico (`CLOCK_UPTIME_RAW`) e se comparam pelo `ClockSync` (troca ping/pong no estilo NTP, com o menor RTT como referência) | O relógio de parede pode ser ajustado pelo NTP no meio da medição. O atraso de ida usa uma rajada de pings sem carga antes e outra depois de cada vídeo, e interpola a deriva entre as duas. |
 | 2026-11-29 | O receptor só conta como sessão a conexão que se apresentou (`hello`) | Conectar por um nome do Bonjour abre várias conexões ao mesmo tempo (IPv6 local e global); as perdedoras fecham logo, sem `hello`. Sem isso, o `net-listen --once` encerrava pela conexão errada. Vale também para o receptor da Fase 1. |
@@ -35,7 +39,9 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - **H.264:** o quadro cabe no nível 5.2 (36.864 macroblocos), mas a 60 fps são 2.211.840 macroblocos/s contra o limite de 2.073.600.
    - **Risco:** o decodificador de hardware do iMac pode recusar o stream ou cair para software.
    - **Plano B:** duas faixas de 2048×2304, cada uma dentro do nível 5.1, compostas no Metal. As faixas mantêm o 1:1.
-   - **Onde se mede:** issue da Fase 0 sobre codec.
+   - **Medido em 2026-11-29 (#3): não se confirmou para o HEVC.**
+     - O `ave.hevc` declara nível 6.0 em 4096×2304, e o iMac decodifica por hardware em cerca de 4 ms. O plano B fica de reserva.
+     - O H.264 em 4096×2304 nem codifica no M2.
 2. **Texto colorido com o 4:2:0.** O HEVC Main borra o realce de sintaxe. O iMac não decodifica HEVC 4:4:4 por hardware (Kaby Lake e Polaris não têm RExt). A nitidez vem do modo sem perdas da Fase 2.
 3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". O receptor precisa detectar o modo e avisar.
 4. **Cor.** O monitor virtual usa primárias Display P3/D65, iguais às do painel do iMac, e o receptor não faz conversão de cor. Essa é a condição para o critério pixel a pixel da Fase 2.
@@ -45,6 +51,71 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-29 · Codificação no M2 e decodificação no iMac (#3)
+
+- **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; sonda da branch do #3.
+- **Quadros:** sintéticos, com texto de código fictício colorido sobre fundo escuro.
+  - Metade do tempo rolando a 8 px por quadro, metade parados.
+  - Entrada BGRA no codificador.
+- **Comandos:**
+  - `scripts/probe encode`: matriz inteira, 10 s por configuração, quadros a 60 Hz sem esperar a saída do anterior;
+  - `scp` dos streams para o iMac e `scripts/imac decode --dir TelaExtra/streams`: 60 fps, saída NV12, hardware obrigatório.
+- **Codificação no MacBook:** p50, p99 e fps sustentados; os bitrates são iguais a 25 e a 50 Mbps.
+
+  | Configuração | Codificador | Nível (SPS) | Codificação p50 / p99 (ms) | fps |
+  |---|---|---|---|---|
+  | HEVC 4096×2304 | `ave.hevc` (hardware) | 6.0 | 17 / 34–51 | 60 |
+  | HEVC 3840×2160 | `ave.hevc` | 5.1 | 15,5 / 23 | 60 |
+  | HEVC 2 faixas de 2048×2304 | `ave.hevc` | 5.1 | 16 / 19–35 | 60 |
+  | HEVC baixa latência 4096×2304 | `hevc.rtvc` | 6.0 | 112–114 / 121 | 42 |
+  | HEVC baixa latência 3840×2160 | `hevc.rtvc` | 5.1–5.2 | 98 / 103 | 49 |
+  | HEVC baixa latência, 2 faixas | `hevc.rtvc` | 5.1 | 108 / 110 | 44 |
+  | H.264 baixa latência 4096×2304 | `h264.rtvc` | — | **não codifica** (nenhuma saída) | — |
+  | H.264 baixa latência 3840×2160 | `h264.rtvc` | 5.2 | 91 / 95–126 | 53 |
+  | H.264 baixa latência, 2 faixas | `h264.rtvc` | 5.2 | 98 / 100–162 | 41–48 |
+
+  - **Latência dos `rtvc`:** os de baixa latência não sustentam 60 fps no M2 com entrada BGRA. Sozinho, um quadro leva 24–27 ms; com 60 por segundo, a fila cresce até cerca de 100 ms.
+  - **Latência do `ave.hevc`:** fica em 16–17 ms e sustenta 60 fps com até 5 quadros dentro dele.
+  - **Bitrate real:** 5–8 Mbps no total, rolando 8–11 Mbps e parado 1,6–5 Mbps, bem abaixo do pedido. O texto sintético é fácil, e a tela real vai ser medida na Fase 1.
+  - **Propriedades recusadas:** o `ave.hevc` recusa `MaxFrameDelayCount = 0` (−12900), mas não reordena nem atrasa quadros. Os `rtvc` recusam `PrioritizeEncodingSpeedOverQuality`.
+  - **Todos os streams:** um keyframe só (o primeiro), sem reordenação (DTS ausente ou igual ao PTS).
+- **Decodificação no iMac**, todas por hardware e sem nenhum erro:
+
+  | Stream | Nível | Decodificação p50 / p95 / p99 / máx (ms) | Prazos de 60 fps perdidos |
+  |---|---|---|---|
+  | HEVC 4096×2304 (`ave`) | **6.0** | 3,95 / 4,5 / 5,3–5,4 / 13–15 | 1 de 600 (o primeiro keyframe) |
+  | HEVC 3840×2160 (`ave`) | 5.1 | 3,5 / 4,0 / 4,6–5,0 / 13 | 1 de 600 |
+  | HEVC 2 faixas (`ave`), as duas em sequência | 5.1 | 4,55 / 5,1 / 5,8 / 19–20 | 2 de 600 |
+  | HEVC 4096×2304 (`rtvc`) | 6.0 | 3,9 / 4,3 / 5,6 / — | 1 de 600 |
+  | H.264 3840×2160 (`rtvc`) | 5.2 | 4,0–4,2 / 8,5–8,7 / 9,6 / 11 | 1–23 de 600 (23 no primeiro stream, com o decodificador ainda frio) |
+  | H.264 2 faixas (`rtvc`) | 5.2 | 5,4 / 12,2 / 13,4–14,1 / 15 | 1–3 de 600 |
+
+  - **O risco 1 não se confirmou:** o decodificador de hardware do iMac (macOS 26.7.2 com OCLP 3.0.0) aceita HEVC nível 6.0 em 4096×2304, com folga: 4 ms por quadro, contra 16,7 ms de prazo.
+  - A decodificação por hardware também funciona numa sessão por SSH.
+- **Ao vivo pelo Wi-Fi**, MacBook → iMac:
+  - **Condições:** HEVC `ave` 4096×2304 a 25 Mbps por 20 s; Wi-Fi 5 GHz canal 52; Controle Universal desligado desde o #2; `awdl0` ativo.
+
+  | | ms |
+  |---|---|
+  | Codificação (captura → saída do codificador) | p50 17 · p95 26 · p99 72 · máx 148 |
+  | Captura → chegada inteira no iMac | mín 18,7 · p50 27 · p95 231 · p99 385 · máx 434 |
+  | Decodificação no iMac | p50 4,0 · p95 4,5 · p99 5,5 · máx 16 |
+  | **Captura → quadro decodificado no iMac** | **mín 22,6 · p50 47 · p95 297 · p99 417 · máx 545** |
+
+  - **Resultado:** 1200 de 1200 quadros decodificados, um keyframe e 0 erros. 692 quadros (58%) passaram de 33 ms.
+  - **Sincronia dos relógios:** erro de até 1,2 ms.
+  - **Leitura:** o piso de cerca de 23 ms vem da codificação (17), da rede (~2) e da decodificação (4), e é o que se espera do cabo. O resto são os picos do `awdl0` medidos no #2, porque cada pico atrasa todos os quadros que estavam na fila.
+- **Configuração escolhida para a Fase 1:**
+  - **Codec:** HEVC Main 8 bits.
+  - **Codificador:** o comum (`ave.hevc`), por hardware, em tempo real, sem reordenação e com keyframe só no começo ou sob pedido. O de baixa latência (`rtvc`) fica de fora: no M2 ele não sustenta 60 fps em 4K.
+  - **Uma faixa só de 4096×2304, nível 6.0:** o iMac decodifica por hardware. As duas faixas ficam como reserva; funcionam e custam 0,6 ms a mais na decodificação.
+  - **Bitrate inicial:** 25 Mbps, com teto de 50. Os dois cabem na vazão medida no #2 (104–162 Mbps).
+  - **Entrega:** quadros a 60 Hz sem esperar o anterior, e descarte antes do codificador quando houver quadros demais dentro dele.
+  - **Receptor:** decodifica em NV12 (a conversão para a tela fica no shader Metal) e pede keyframe quando perde a referência.
+  - **Em aberto para a Fase 1:**
+    - a entrada 420v direto do ScreenCaptureKit, em vez de BGRA: pode baratear a codificação e mudar o resultado do `rtvc`;
+    - o bitrate real com a tela de verdade.
 
 ### 2026-11-29 · Rede pelo Wi-Fi (#2), MacBook → iMac
 
@@ -134,6 +205,10 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 - **Testes que abrem processos:** a suíte precisa de `.serialized`, e o `ProcessRunner` fecha no pai a ponta de escrita dos pipes.
   - **O que aconteceu:** com testes em paralelo, um filho herdava a ponta de escrita do pipe de outro teste, a leitura nunca recebia o fim de arquivo e o `swift test` travou (2026-11-28).
   - **Proteção:** a espera tem prazo e gera erro, em vez de travar.
+- **`Process.waitUntilExit()` em teste `async`:** trava.
+  - **Causa:** ele espera um aviso no run loop da thread que lançou o processo, e depois de um `await` o código está em outra thread.
+  - **O que aconteceu:** travou o `verificar --e2e` em 2026-11-29.
+  - **Correção:** o `ProcessExit.wait` (em `testes/apoio/`) espera pelo `isRunning`.
 - **Testes ponta a ponta de rede:** rodam um de cada vez (`swift test --no-parallel`, no `verificar --e2e`). Em paralelo, a vazão saturada de um teste atrapalharia os tempos medidos pelos outros.
 - **Processo `UniversalControl`:** continua rodando com o recurso desligado, nos dois Macs. A sonda informa o processo, e não o ajuste. O ajuste não aparece no `defaults read com.apple.universalcontrol`.
 - **Extensão Swift do VS Code:** compila numa `.build/` dentro da pasta do projeto, que é sincronizada pelo iCloud. O `.gitignore` tira a pasta do Git, mas não da sincronização.

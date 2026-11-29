@@ -6,12 +6,13 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 
 - [x] **0.1.0** · Monitor virtual no macOS 27.2.1: aparece em Ajustes → Monitores em 2048×1152 HiDPI e aceita janelas.
 - [x] **0.2.0** · Rede pelo Wi-Fi: os dois Macs se encontram e medem vazão, atraso e jitter, inclusive os picos do `awdl0`.
-- [ ] **0.3.0** · Codificação no M2 e decodificação por hardware no iMac, em 4096×2304@60 (e o plano B de duas faixas).
+- [x] **0.3.0** · Codificação no M2 e decodificação por hardware no iMac, em 4096×2304@60 (e o plano B de duas faixas).
 - [ ] Rede sem `awdl0` e por cabo (Thunderbolt ou Ethernet), quando o dono decidir (#6).
 
 ## Fase 1 · Primeira versão, só vídeo (Alpha)
 
 - [ ] Monitor virtual → captura (ScreenCaptureKit) → HEVC → TCP → decodificação → tela cheia 1:1 no iMac.
+  - Ponto de partida (#3): HEVC pelo `ave.hevc`, uma faixa de 4096×2304, 25 Mbps, saída NV12 no receptor.
 - [ ] Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada.
 - [ ] Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho.
 - [ ] Apps montados e assinados com o certificado "TelaExtra Dev".
