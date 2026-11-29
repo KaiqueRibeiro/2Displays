@@ -89,6 +89,10 @@ struct RepositoryHygieneTests {
         for path in files {
             #expect(path.firstMatch(of: pattern) == nil, "Cópia da sincronização: \(path) (mova para _lixeira/)")
         }
+        // Folders too: iCloud left an empty ".build 2" when .build became a link (2026-11-29).
+        for path in RepositoryFiles.allFolders() {
+            #expect(path.firstMatch(of: pattern) == nil, "Pasta copiada pela sincronização: \(path) (mova para _lixeira/)")
+        }
     }
 
     private func fileExtension(_ path: String) -> String {

@@ -37,6 +37,25 @@ public enum RepositoryFiles {
         return files.sorted()
     }
 
+    /// Relative paths of every folder under the root (empty ones included), sorted.
+    public static func allFolders(root: URL = root()) -> [String] {
+        let manager = FileManager.default
+        guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: []) else { return [] }
+        var folders: [String] = []
+        let rootPath = root.standardizedFileURL.path
+        for case let url as URL in enumerator {
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            if skippedFolders.contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+                continue
+            }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(rootPath + "/") else { continue }
+            folders.append(String(path.dropFirst(rootPath.count + 1)))
+        }
+        return folders.sorted()
+    }
+
     /// Contents as text, or nil for binary files.
     public static func text(_ relativePath: String, root: URL = root()) -> String? {
         guard let data = try? Data(contentsOf: root.appendingPathComponent(relativePath)) else { return nil }
