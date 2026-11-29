@@ -19,3 +19,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - `telaextra-probe display` com `--check` (JSON com modos, escala e cor), `--seconds`, `--variant` e `--dry-run`.
 - `scripts/probe`, que compila e roda a sonda, e `scripts/comum.sh`, com as variáveis comuns dos scripts.
 - Testes ponta a ponta que rodam o CLI como processo, sem criar monitor.
+- Permissões do agente no `.claude/settings.json`.
+
+### Corrigido
+- A `.build` da extensão Swift do VS Code saiu da sincronização do iCloud: agora é um atalho para `~/Library/Caches/TelaExtra/build/vscode`. Um teste de segurança confere o atalho.
