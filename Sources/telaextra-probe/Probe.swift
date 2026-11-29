@@ -10,7 +10,7 @@ enum ExitCode {
 
 @MainActor
 enum Probe {
-    nonisolated static let version = "0.2.0"
+    nonisolated static let version = "0.3.0"
 
     static let usage = """
     Uso: telaextra-probe <comando> [opções]

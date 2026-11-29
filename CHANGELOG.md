@@ -4,6 +4,42 @@ Todas as mudanças relevantes do TelaExtra ficam aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.3.0] · PoC · 2026-11-29
+
+Fim da Fase 0.
+
+### Adicionado
+- Codec sobre o VideoToolbox (#3):
+  - **`VideoEncoder`:**
+    - HEVC ou H.264, em tempo real e sem reordenação;
+    - keyframe só no início ou sob pedido;
+    - bitrate configurável e baixa latência opcional;
+    - informa o codificador usado;
+    - recebe quadros sem esperar a saída do anterior.
+  - **`VideoDecoder`:**
+    - hardware obrigatório por padrão (`--allow-sw` só para diagnóstico);
+    - saída NV12 ou BGRA;
+    - erro tratado para dados inválidos;
+    - sessão recriada no keyframe seguinte a um erro.
+  - **NALs:** separação e junção, e perfil e nível lidos do SPS.
+  - **Faixas verticais (plano B):** a divisão e a recomposição.
+- Protocolo: as mensagens `videoFrame` e `keyframeRequest` passam a ser usadas. O arquivo de stream (`.tlxv`) é a mesma sequência de mensagens.
+- Quadros sintéticos (alvo `SyntheticFrames`): texto de código fictício colorido com CoreText, rolando e depois parado.
+- Sonda:
+  - **`encode`:** a matriz da issue ou uma configuração;
+  - **`decode`:** arquivos ou `--dir`, a 60 fps;
+  - **`decode --listen`** (iMac) e **`stream`** (MacBook), ao vivo, com o atraso da captura até o quadro decodificado.
+- Testes ponta a ponta com o VideoToolbox real: PSNR, um keyframe só, DTS igual ao PTS, keyframe sob pedido e duas faixas.
+
+### Corrigido
+- Os testes que abrem processos não usam mais `waitUntilExit()`, que travava em teste `async`.
+
+### Medido
+- **Codificador:** o HEVC comum do M2 sustenta 60 fps em 4096×2304 (17 ms por quadro). Os de baixa latência ficam em 42–53 fps.
+- **Decodificador:** o iMac decodifica HEVC nível 6.0 por hardware em cerca de 4 ms. A faixa única basta.
+- **Ao vivo pelo Wi-Fi:** da captura ao quadro decodificado, mínimo de 23 ms e mediana de 47 ms. Os picos do `awdl0` chegam a 545 ms.
+- Detalhes e a configuração da Fase 1 no `NOTES.md`.
+
 ## [0.2.0] · PoC · 2026-11-29
 
 ### Adicionado
