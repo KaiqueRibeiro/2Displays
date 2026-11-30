@@ -153,7 +153,7 @@ enum SessionCommands {
         }
         switch outcome {
         case .success(let summary):
-            if parsed.json { Output.json(summary) } else { print(summary) }
+            if parsed.json { Output.json(summary) } else { printSummary(summary) }
             let passed = summary.receiver?.video != nil && summary.framesSent > 0 && summary.receiverErrors.isEmpty
             return passed ? ExitCode.ok : ExitCode.checkFailed
         case .failure(let error):
@@ -175,10 +175,12 @@ enum SessionCommands {
         return parts.joined(separator: " · ")
     }
 
-    private static func print(_ summary: SessionSummary) {
+    /// The whole session, for `session-send` and `session-report`.
+    static func printSummary(_ summary: SessionSummary) {
         Output.line("Interface: \(summary.path?.label ?? "?")")
         Output.line("\(summary.encoder.label), \(NetReportPrinter.number(summary.seconds)) s")
-        Output.line("Quadros: \(summary.framesCaptured) capturados, \(summary.framesSent) enviados, descartados \(summary.framesDropped), \(summary.framesDecoded) decodificados, \(summary.framesDisplayed) na tela")
+        let dropped = summary.framesDropped.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+        Output.line("Quadros: \(summary.framesCaptured) capturados, \(summary.framesSent) enviados, descartados \(dropped.isEmpty ? "0" : dropped.joined(separator: ", ")), \(summary.framesDecoded) decodificados, \(summary.framesDisplayed) na tela")
         Output.line(String(format: "Bitrate: %.1f Mbps enquanto enviava; fila máxima %d KiB", summary.megabitsWhileSending ?? 0, summary.peakQueuedBytes / 1024))
         for (name, value) in [("Captura → saída do codificador", summary.captureToEncoded), ("Captura → chegada", summary.captureToArrival), ("Captura → decodificado", summary.captureToDecoded), ("Captura → tela", summary.captureToDisplayed)] {
             guard let value else { continue }

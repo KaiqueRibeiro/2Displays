@@ -24,13 +24,15 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         /// The largest picture this receiver accepts: its screen in pixels.
         public var maximum: PixelSize
         public var requireHardware: Bool
+        /// Half the sender's one-second interval, so every second of the session log gets a report
+        /// (with both at one second, the two timers drift apart and some seconds get none).
         public var reportInterval: Double
         /// A frame not displayed after this long is reported without a display time.
         public var displayDeadline: Double
         /// For the tests: asks for a key frame right after decoding this sequence.
         public var requestKeyframeAfter: UInt32?
 
-        public init(maximum: PixelSize = .iMacRetina4K, requireHardware: Bool = true, reportInterval: Double = 1, displayDeadline: Double = 0.5, requestKeyframeAfter: UInt32? = nil) {
+        public init(maximum: PixelSize = .iMacRetina4K, requireHardware: Bool = true, reportInterval: Double = 0.5, displayDeadline: Double = 0.5, requestKeyframeAfter: UInt32? = nil) {
             self.maximum = maximum
             self.requireHardware = requireHardware
             self.reportInterval = reportInterval

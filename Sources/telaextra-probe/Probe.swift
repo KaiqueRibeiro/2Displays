@@ -75,6 +75,9 @@ enum Probe {
         --mbps <N>            Bitrate (padrão: 25).
         --size <LxA>          Tamanho do quadro, até 4096x2304 (padrão: 4096x2304).
         --json                O resumo da sessão em JSON.
+      session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
+                              Sem arquivo: o mais recente de ~/Library/Caches/TelaExtra/sessoes.
+        --json                A análise em JSON.
       version                 Mostra a versão.
     """
 
@@ -103,6 +106,8 @@ enum Probe {
             return SessionCommands.listen(options)
         case "session-send":
             return SessionCommands.send(options)
+        case "session-report":
+            return SessionReportCommand.run(options)
         case "version", "--version":
             Output.line("telaextra-probe \(version)")
             return ExitCode.ok

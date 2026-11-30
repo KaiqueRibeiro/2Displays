@@ -121,6 +121,12 @@ struct VideoSessionLoopbackTests {
         #expect(summary.path?.interfaceType == "loopback")
         #expect(summary.clock != nil)
         #expect(summary.endReason == "fim do teste")
+        // The seconds are in the summary, and together they never count more than the whole session
+        // (the moment after the last interval is in the totals only).
+        let intervals = try #require(summary.intervals)
+        #expect(!intervals.isEmpty)
+        #expect(intervals.reduce(0) { $0 + $1.framesCaptured } <= summary.framesCaptured)
+        #expect(intervals.reduce(0) { $0 + $1.framesDisplayed } <= summary.framesDisplayed)
 
         #expect(screen.errors.isEmpty, "\(screen.errors)")
         #expect(screen.drawnFrames == 60)

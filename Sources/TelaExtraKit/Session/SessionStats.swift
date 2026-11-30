@@ -20,7 +20,8 @@ public protocol VideoFrameSource: AnyObject, Sendable {
     func stop() async
 }
 
-/// One interval of a session (one second), for the sender's window.
+/// One interval of a session (one second): the sender's window shows it, and the session summary
+/// keeps every one, so the numbers can be read after the session.
 public struct SessionSnapshot: Codable, Equatable, Sendable {
     /// Since the start of the session.
     public var seconds: Double
@@ -30,9 +31,13 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     public var megabits: Double
     /// From capture to the frame out of the encoder (ms).
     public var captureToEncodedP50: Double?
+    /// From capture to the frame's arrival on the iMac (ms): the network's part of the delay.
+    public var captureToArrivalP95: Double?
     /// From capture to the frame on the iMac's screen (ms), for the frames reported in the interval.
     public var captureToDisplayedP50: Double?
     public var captureToDisplayedP95: Double?
+    /// The frames the receiver reported in the interval, and how many of them reached its screen.
+    public var framesReported: Int
     public var framesDisplayed: Int
     public var queuedBytes: Int
     public var clockUncertainty: Double?
@@ -79,6 +84,9 @@ public struct SessionSummary: Codable, Equatable, Sendable {
     public var usingHardwareDecoder: Bool?
     public var clock: ClockSync.Estimate?
     public var endReason: String?
+    /// Every interval of the session, in order (one per second in the app). nil in the summaries
+    /// written before the per-second log.
+    public var intervals: [SessionSnapshot]?
 }
 
 /// Collects a session's numbers from the capture, the encoder and the receiver's reports.
@@ -86,6 +94,8 @@ public struct SessionSummary: Codable, Equatable, Sendable {
 final class SessionRecorder: @unchecked Sendable {
     /// Per-frame values kept for the summary (about 4.6 hours at 60 fps).
     static let maxValues = 1_000_000
+    /// Intervals kept for the summary (10 hours of seconds).
+    static let maxIntervals = 36_000
 
     private struct Interval {
         var captured = 0
@@ -93,7 +103,9 @@ final class SessionRecorder: @unchecked Sendable {
         var dropped = 0
         var bytes = 0
         var captureToEncoded: [Double] = []
+        var captureToArrival: [Double] = []
         var captureToDisplayed: [Double] = []
+        var reported = 0
         var displayed = 0
     }
 
@@ -108,6 +120,7 @@ final class SessionRecorder: @unchecked Sendable {
     private var captureToDecoded: [Double] = []
     private var captureToDisplayed: [Double] = []
     private var arrivalToDecoded: [Double] = []
+    private var intervals: [SessionSnapshot] = []
 
     init(summary: SessionSummary) {
         self.summary = summary
@@ -166,6 +179,7 @@ final class SessionRecorder: @unchecked Sendable {
             }
             for arrival in report.arrivals {
                 summary.framesReported += 1
+                interval.reported += 1
                 if let decodedAt = arrival.decodedAt {
                     Self.append(MonotonicClock.milliseconds(from: arrival.arrivedAt, to: decodedAt), to: &arrivalToDecoded)
                     if arrival.displayedAt == nil { summary.framesNotDisplayed += 1 }
@@ -175,7 +189,9 @@ final class SessionRecorder: @unchecked Sendable {
                     interval.displayed += 1
                 }
                 guard let offset = clock?.offsetMilliseconds else { continue }
-                Self.append(MonotonicClock.milliseconds(from: arrival.sentAt, to: arrival.arrivedAt) - offset, to: &captureToArrival)
+                let toArrival = MonotonicClock.milliseconds(from: arrival.sentAt, to: arrival.arrivedAt) - offset
+                Self.append(toArrival, to: &captureToArrival)
+                interval.captureToArrival.append(toArrival)
                 if let decodedAt = arrival.decodedAt {
                     Self.append(MonotonicClock.milliseconds(from: arrival.sentAt, to: decodedAt) - offset, to: &captureToDecoded)
                 }
@@ -195,6 +211,7 @@ final class SessionRecorder: @unchecked Sendable {
             let elapsed = max(0.001, MonotonicClock.milliseconds(from: lastSnapshotAt, to: now) / 1000)
             if interval.sent > 0 { secondsSending += elapsed }
             let toDisplayed = interval.captureToDisplayed.sorted()
+            let toArrival = interval.captureToArrival.sorted()
             let snapshot = SessionSnapshot(
                 seconds: MonotonicClock.milliseconds(from: start, to: now) / 1000,
                 framesCaptured: interval.captured,
@@ -202,12 +219,15 @@ final class SessionRecorder: @unchecked Sendable {
                 framesDropped: interval.dropped,
                 megabits: Double(interval.bytes) * 8 / elapsed / 1_000_000,
                 captureToEncodedP50: LatencyStats.summary(interval.captureToEncoded)?.p50,
+                captureToArrivalP95: toArrival.isEmpty ? nil : LatencyStats.percentile(sorted: toArrival, 95),
                 captureToDisplayedP50: toDisplayed.isEmpty ? nil : LatencyStats.percentile(sorted: toDisplayed, 50),
                 captureToDisplayedP95: toDisplayed.isEmpty ? nil : LatencyStats.percentile(sorted: toDisplayed, 95),
+                framesReported: interval.reported,
                 framesDisplayed: interval.displayed,
                 queuedBytes: queuedBytes,
                 clockUncertainty: clock?.uncertaintyMilliseconds
             )
+            if intervals.count < Self.maxIntervals { intervals.append(snapshot) }
             interval = Interval()
             lastSnapshotAt = now
             return snapshot
@@ -227,6 +247,7 @@ final class SessionRecorder: @unchecked Sendable {
             final.arrivalToDecoded = LatencyStats.summary(arrivalToDecoded)
             final.clock = clock
             final.endReason = reason
+            final.intervals = intervals
             return final
         }
     }

@@ -101,11 +101,15 @@ final class SenderController {
             try await session.start(
                 source: capture,
                 onSnapshot: { [weak self] snapshot in Task { @MainActor in self?.show(snapshot) } },
-                onEnd: { [weak self] summary in Task { @MainActor in await self?.ended(summary) } }
+                onEnd: { [weak self] summary in
+                    // Written right here, while the session ends: ⌘Q waits for `stop()`, and with it for this.
+                    let saved = SenderController.save(summary)
+                    Task { @MainActor in await self?.ended(summary, saved: saved) }
+                }
             )
             guard phase == .connecting else { return }
             phase = .running
-            callbacks.status("Conectado a \(target.name). O monitor virtual “TelaExtra” fica à direita da tela do MacBook; arraste janelas para ele.")
+            callbacks.status("Conectado a \(target.name). Arraste janelas para o monitor “TelaExtra”; a posição dele fica em Ajustes do Sistema → Monitores.")
         } catch {
             callbacks.status("Não conectou a \(target.name): \(error)")
             await teardown()
@@ -122,9 +126,8 @@ final class SenderController {
         await teardown()
     }
 
-    private func ended(_ summary: SessionSummary) async {
+    private func ended(_ summary: SessionSummary, saved: String?) async {
         if summary.receiver?.video != nil {
-            let saved = save(summary)
             callbacks.status("Desconectado de \(receiverName ?? "?"): \(summary.endReason ?? "?")." + (saved.map { " Resumo da sessão em \($0)." } ?? ""))
         }
         await teardown()
@@ -151,22 +154,15 @@ final class SenderController {
         callbacks.stats(parts.joined(separator: " · "))
     }
 
-    /// `~/Library/Caches/TelaExtra/sessoes/sessao-<data>.json`, outside the project.
-    private func save(_ summary: SessionSummary) -> String? {
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("TelaExtra/sessoes", isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let file = folder.appendingPathComponent("sessao-\(formatter.string(from: Date())).json")
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    /// Saves a session that started (the receiver accepted the video) in `SessionLog.folder`.
+    /// - Returns: where, for the window; nil when nothing was saved.
+    nonisolated static func save(_ summary: SessionSummary) -> String? {
+        guard summary.receiver?.video != nil else { return nil }
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try encoder.encode(summary).write(to: file)
-            return "~/Library/Caches/TelaExtra/sessoes/\(file.lastPathComponent)"
+            let file = try SessionLog.save(summary)
+            return "\(SessionLog.folderLabel)/\(file.lastPathComponent)"
         } catch {
-            log.error("Summary not saved: \(String(describing: error), privacy: .public)")
+            Log.logger("sender").error("Summary not saved: \(String(describing: error), privacy: .public)")
             return nil
         }
     }

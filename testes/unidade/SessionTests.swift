@@ -244,4 +244,169 @@ struct SessionRecorderTests {
         #expect(summary.keyFrames == 1)
         #expect(summary.bytesSent == 1000)
     }
+
+    @Test("The summary keeps every interval, with the receiver's frames and the network's part")
+    func keepsEveryInterval() throws {
+        let recorder = recorder()
+        let ms: (Double) -> UInt64 = { UInt64($0 * 1_000_000) }
+        let clock = ClockSync.Estimate(offsetMilliseconds: 5000, uncertaintyMilliseconds: 1, samples: 10, referenceTime: 0)
+        recorder.captured()
+        // Capture → arrival: 20, 24 and 18 ms.
+        let arrivals = [
+            ReceiverReport.Arrival(sequence: 0, sentAt: ms(100), arrivedAt: ms(5120), decodedAt: ms(5125), displayedAt: ms(5140)),
+            ReceiverReport.Arrival(sequence: 1, sentAt: ms(116), arrivedAt: ms(5140), decodedAt: ms(5146), displayedAt: nil),
+            ReceiverReport.Arrival(sequence: 2, sentAt: ms(132), arrivedAt: ms(5150), decodedAt: ms(5154), displayedAt: ms(5160)),
+        ]
+        recorder.received(ReceiverReport(phase: .session, arrivals: arrivals), clock: clock)
+        let first = recorder.snapshot(queuedBytes: 0, clock: clock)
+        #expect(first.framesReported == 3 && first.framesDisplayed == 2)
+        #expect(abs((first.captureToArrivalP95 ?? 0) - 23.6) < 0.01)
+        let second = recorder.snapshot(queuedBytes: 0, clock: clock)
+        #expect(second.framesReported == 0 && second.captureToArrivalP95 == nil)
+
+        let summary = recorder.finish(reason: "teste", clock: clock)
+        let intervals = try #require(summary.intervals)
+        #expect(intervals == [first, second])
+        #expect(intervals[0].seconds <= intervals[1].seconds)
+    }
+
+    @Test("The receiver reports at least twice per second of the log, so no second is left without numbers")
+    func reportsTwicePerInterval() {
+        let receiver = VideoSessionReceiver.Options()
+        let sender = VideoSessionSender.Configuration(encoder: .phase1)
+        #expect(receiver.reportInterval * 2 <= sender.snapshotInterval)
+    }
+}
+
+@Suite("Session report (each second of a summary)")
+struct SessionReportTests {
+    /// One second ending at `end`.
+    func second(_ end: Double, captured: Int = 60, dropped: Int = 0, p50: Double? = 60, p95: Double? = 90, arrival: Double? = 30, reported: Int = 60, displayed: Int = 40) -> SessionSnapshot {
+        SessionSnapshot(
+            seconds: end, framesCaptured: captured, framesSent: captured - dropped, framesDropped: dropped, megabits: 10,
+            captureToEncodedP50: 13, captureToArrivalP95: arrival, captureToDisplayedP50: p50, captureToDisplayedP95: p95,
+            framesReported: reported, framesDisplayed: displayed, queuedBytes: 0, clockUncertainty: 1
+        )
+    }
+
+    func summary(_ intervals: [SessionSnapshot]?) -> SessionSummary {
+        var summary = SessionSummary(version: "teste", startedAt: "", offer: VideoOffer(codec: .hevc, width: 640, height: 360), encoder: CodecSamples.configuration(), drop: DropPolicy(), sender: FakeSystem.sender())
+        summary.intervals = intervals
+        return summary
+    }
+
+    /// Ten fictitious seconds: two that stutter in a row (drops and a slow p95), one still second,
+    /// one slow second alone, and the rest normal.
+    var tenSeconds: [SessionSnapshot] {
+        [
+            second(1), second(2), second(3),
+            second(4, dropped: 5, p50: 70, p95: 300, arrival: 280, reported: 55, displayed: 30),
+            second(5, dropped: 10, p50: 120, p95: 400, arrival: 380, reported: 50, displayed: 20),
+            second(6),
+            second(7, captured: 0, p50: nil, p95: nil, arrival: nil, reported: 0, displayed: 0),
+            second(8, p50: 65, p95: 200),
+            second(9), second(10),
+        ]
+    }
+
+    @Test("The most common range and the median of each second's delay, still seconds left out")
+    func distributions() throws {
+        let report = SessionReport(summary(tenSeconds))
+        #expect(report.intervals == 10)
+        #expect(report.activeSeconds == 9)
+
+        let p50 = try #require(report.captureToDisplayedP50)
+        #expect(p50.seconds == 9)
+        #expect(p50.median == 60)
+        #expect(p50.mostCommon == SessionReport.Range(lower: 50, upper: 75, seconds: 8))
+        #expect(p50.ranges.map(\.seconds) == [0, 8, 0, 1, 0, 0, 0])
+
+        let p95 = try #require(report.captureToDisplayedP95)
+        #expect(p95.mostCommon == SessionReport.Range(lower: 75, upper: 100, seconds: 6))
+        #expect(p95.ranges.map(\.seconds) == [0, 0, 6, 0, 1, 2, 0])
+
+        let dropped = try #require(report.framesDropped)
+        #expect(dropped.mostCommon.label(integer: true) == "0")
+        #expect(dropped.ranges.map(\.seconds) == [7, 1, 1, 0, 0])
+
+        let share = try #require(report.displayedShare)
+        #expect(abs(share - 330.0 / 525.0) < 0.0001)
+    }
+
+    @Test("Stuttering seconds: drops or a p95 above 150 ms; consecutive ones form one run")
+    func stutters() throws {
+        let report = SessionReport(summary(tenSeconds))
+        #expect(report.stutterSeconds == 3)
+        #expect(report.stutters == 2)
+        let longest = try #require(report.longestStutter)
+        #expect(longest == SessionReport.Stutter(start: 3, seconds: 2, framesDropped: 15, worstP95: 400))
+        #expect(report.worstSeconds.prefix(3).map(\.worstP95) == [400, 300, 200])
+        #expect(report.worstSeconds.prefix(3).map(\.start) == [4, 3, 7])
+        #expect(report.worstSeconds.count == 5)
+    }
+
+    @Test("A summary from before the per-second log still reads, with nothing per second")
+    func olderSummary() throws {
+        let report = SessionReport(summary(nil))
+        #expect(report.intervals == 0 && report.activeSeconds == 0)
+        #expect(report.captureToDisplayedP50 == nil && report.framesDropped == nil && report.displayedShare == nil)
+        #expect(report.stutterSeconds == 0 && report.longestStutter == nil && report.worstSeconds.isEmpty)
+
+        // The file of that time has no "intervals" key at all.
+        let data = try JSONEncoder().encode(summary(nil))
+        #expect(!String(decoding: data, as: UTF8.self).contains("intervals"))
+        #expect(try JSONDecoder().decode(SessionSummary.self, from: data).intervals == nil)
+    }
+
+    @Test("Range labels for delays and for counts")
+    func labels() {
+        #expect(SessionReport.Range(lower: nil, upper: 50, seconds: 0).label() == "< 50")
+        #expect(SessionReport.Range(lower: 50, upper: 75, seconds: 0).label() == "50–75")
+        #expect(SessionReport.Range(lower: 500, upper: nil, seconds: 0).label() == "≥ 500")
+        #expect(SessionReport.Range(lower: nil, upper: 1, seconds: 0).label(integer: true) == "0")
+        #expect(SessionReport.Range(lower: 1, upper: 6, seconds: 0).label(integer: true) == "1–5")
+        #expect(SessionReport.Range(lower: 31, upper: nil, seconds: 0).label(integer: true) == "≥ 31")
+    }
+}
+
+@Suite("Session summaries on disk")
+struct SessionLogTests {
+    func temporaryFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-sessoes-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    func summary(_ reason: String) -> SessionSummary {
+        var summary = SessionSummary(version: "teste", startedAt: "", offer: VideoOffer(codec: .hevc, width: 640, height: 360), encoder: CodecSamples.configuration(), drop: DropPolicy(), sender: FakeSystem.sender())
+        summary.endReason = reason
+        summary.intervals = []
+        return summary
+    }
+
+    @Test("Saved with the date in the name, read back the same; the same second never overwrites")
+    func saveAndLoad() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 2, minute: 42, second: 32)))
+
+        let first = try SessionLog.save(summary("primeira"), in: folder, at: date)
+        let second = try SessionLog.save(summary("segunda"), in: folder, at: date)
+        #expect(first.lastPathComponent == "sessao-20261130-024232.json")
+        #expect(second.lastPathComponent == "sessao-20261130-024232-2.json")
+        #expect(try SessionLog.load(first) == summary("primeira"))
+        #expect(try SessionLog.load(second).endReason == "segunda")
+    }
+
+    @Test("The latest summary is the last one written; other files are ignored")
+    func latest() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(SessionLog.latest(in: folder) == nil)
+
+        let older = try SessionLog.save(summary("antiga"), in: folder, at: Date(timeIntervalSince1970: 1_800_000_000))
+        let newer = try SessionLog.save(summary("nova"), in: folder, at: Date(timeIntervalSince1970: 1_700_000_000))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: older.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 2_000)], ofItemAtPath: newer.path)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("outra-coisa.json"))
+        #expect(SessionLog.latest(in: folder)?.lastPathComponent == newer.lastPathComponent)
+    }
 }

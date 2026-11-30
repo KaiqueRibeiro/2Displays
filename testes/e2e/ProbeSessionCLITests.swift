@@ -33,11 +33,41 @@ struct ProbeSessionCLITests {
         #expect(summary.receiverErrors.isEmpty)
         #expect(summary.encoder.input == .yuv420v)
         #expect(run.standardError.contains("enviados"))
+        let intervals = try #require(summary.intervals, "o resumo não guardou os segundos")
+        #expect(!intervals.isEmpty)
 
         let listened = listener.waitForExit(timeout: 15)
         #expect(listened.exitCode == 0, "stderr: \(listened.standardError)")
         #expect(listened.standardOutput.contains("Sessão encerrada"))
         #expect(listened.standardOutput.contains("Encerrado: 1 sessão"))
+
+        // The same summary, read back by session-report.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-sessoes-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try SessionLog.save(summary, in: folder)
+        let report = try ProcessRunner.run(probe(), ["session-report", file.path])
+        #expect(report.exitCode == 0, "stderr: \(report.standardError)")
+        for expected in ["Resumo: \(file.lastPathComponent)", "Quadros: ", "Por segundo: \(intervals.count) intervalos", "mais frequente", "Travadas"] {
+            #expect(report.standardOutput.contains(expected), "faltou “\(expected)”: \(report.standardOutput)")
+        }
+        let json = try ProcessRunner.run(probe(), ["session-report", file.path, "--json"])
+        #expect(json.exitCode == 0, "stderr: \(json.standardError)")
+        let parsed = try JSONDecoder().decode(ReportOutput.self, from: Data(json.standardOutput.utf8))
+        #expect(parsed.file == file.lastPathComponent)
+        #expect(parsed.report == SessionReport(summary))
+    }
+
+    struct ReportOutput: Decodable {
+        var file: String
+        var report: SessionReport
+    }
+
+    @Test("session-report never reads the real summaries inside the tests, and a bad file fails")
+    func reportRefusedAndMissing() throws {
+        let latest = try ProcessRunner.run(probe(), ["session-report"])
+        #expect(latest.exitCode == 4, "stderr: \(latest.standardError)")
+        let missing = try ProcessRunner.run(probe(), ["session-report", "/nao/existe/sessao-ficticia.json"])
+        #expect(missing.exitCode == 3, "stderr: \(missing.standardError)")
     }
 
     @Test("Bonjour is refused inside the tests, on both sides")
@@ -58,6 +88,8 @@ struct ProbeSessionCLITests {
         ["session-send", "--host", "127.0.0.1", "--size", "8192x4608"],
         ["session-send", "--host", "127.0.0.1", "--port", "0"],
         ["session-send", "--desconhecida"],
+        ["session-report", "a.json", "b.json"],
+        ["session-report", "--desconhecida"],
     ])
     func invalid(_ arguments: [String]) throws {
         let run = try ProcessRunner.run(probe(), arguments)
