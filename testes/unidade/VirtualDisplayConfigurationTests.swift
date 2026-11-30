@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TelaExtraKit
 @testable import TelaExtraSenderCore
 
 @Suite("Virtual display configuration")

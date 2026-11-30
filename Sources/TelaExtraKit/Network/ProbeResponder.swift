@@ -72,7 +72,7 @@ public final class ProbeResponder: @unchecked Sendable {
             } else {
                 reports[data.phase] = report
             }
-        case .pong, .stats, .videoFrame, .keyframeRequest:
+        case .pong, .stats, .videoFrame, .keyframeRequest, .frameAck:
             // Not part of the network probe.
             break
         }

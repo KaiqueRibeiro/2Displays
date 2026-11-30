@@ -23,6 +23,13 @@ struct ProtocolFramingTests {
         )),
         .videoFrame(VideoFrame(codec: .h264, flags: [], sequence: 8, captureTime: 456, rect: TileRect(x: 0, y: 0, width: 640, height: 360), parameterSets: [], nalUnits: NALUnits.join([Data([0x41, 7])]))),
         .keyframeRequest(KeyframeRequest(lastDecoded: 41)),
+        .frameAck(FrameAck(sequence: 9, arrivedAt: 987_654_321)),
+        .hello(Hello(role: .sender, probeVersion: "teste", osVersion: "macOS fictício", architecture: "arm64", system: nil, video: VideoOffer(codec: .hevc, width: 4096, height: 2304))),
+        .stats(ReceiverReport(
+            phase: .session, messages: 1, bytes: 50_000,
+            arrivals: [.init(sequence: 3, sentAt: 1, arrivedAt: 10, decodedAt: 14, displayedAt: 20)],
+            decoder: .init(usingHardware: true, decodeMilliseconds: nil, framesDecoded: 1, errors: [], keyframeRequests: 0)
+        )),
     ]
 
     @Test("Each message type survives the round trip", arguments: samples)

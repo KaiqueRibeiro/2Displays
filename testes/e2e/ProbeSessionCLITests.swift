@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+import TelaExtraKit
+import TestSupport
+
+/// `session-listen` and `session-send` run as processes, marked as tests: loopback only, no
+/// Bonjour, synthetic frames, the receiver drawing off screen.
+@Suite("telaextra-probe session-listen and session-send (CLI)", .serialized)
+struct ProbeSessionCLITests {
+    func probe() throws -> URL {
+        try #require(
+            BuildProducts.executable("telaextra-probe"),
+            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+        )
+    }
+
+    @Test("session-send and session-listen run the apps' session on loopback")
+    func sendAndListen() throws {
+        let listener = try BackgroundProcess(probe(), ["session-listen", "--no-bonjour", "--port", "0", "--once", "--seconds", "60"])
+        defer { listener.terminate() }
+        let port = try #require(listener.waitForLine { line -> UInt16? in
+            guard let range = line.range(of: "Escutando na porta ") else { return nil }
+            return UInt16(line[range.upperBound...].prefix { $0.isNumber })
+        }, "session-listen não disse a porta: \(listener.standardError)")
+
+        let run = try ProcessRunner.run(probe(), ["session-send", "--host", "127.0.0.1", "--port", String(port), "--size", "1280x720", "--mbps", "8", "--seconds", "1", "--json"], timeout: 60)
+        #expect(run.exitCode == 0, "stderr: \(run.standardError)")
+        let summary = try JSONDecoder().decode(SessionSummary.self, from: Data(run.standardOutput.utf8))
+        #expect(summary.receiver?.video == VideoOffer(codec: .hevc, width: 1280, height: 720))
+        #expect(summary.framesSent == 60)
+        #expect(summary.framesDecoded == 60)
+        #expect(summary.framesDisplayed > 0)
+        #expect(summary.receiverErrors.isEmpty)
+        #expect(summary.encoder.input == .yuv420v)
+        #expect(run.standardError.contains("enviados"))
+
+        let listened = listener.waitForExit(timeout: 15)
+        #expect(listened.exitCode == 0, "stderr: \(listened.standardError)")
+        #expect(listened.standardOutput.contains("Sessão encerrada"))
+        #expect(listened.standardOutput.contains("Encerrado: 1 sessão"))
+    }
+
+    @Test("Bonjour is refused inside the tests, on both sides")
+    func bonjourRefused() throws {
+        let listen = try ProcessRunner.run(probe(), ["session-listen", "--once", "--seconds", "1"])
+        #expect(listen.exitCode == 4, "stderr: \(listen.standardError)")
+        let send = try ProcessRunner.run(probe(), ["session-send", "--seconds", "1"])
+        #expect(send.exitCode == 4, "stderr: \(send.standardError)")
+        let remote = try ProcessRunner.run(probe(), ["session-send", "--host", "imac-ficticio.local", "--seconds", "1"])
+        #expect(remote.exitCode == 4, "stderr: \(remote.standardError)")
+    }
+
+    @Test("Invalid session options are usage errors", arguments: [
+        ["session-listen", "--port", "70000"],
+        ["session-listen", "--seconds", "0"],
+        ["session-send", "--host", "127.0.0.1", "--seconds", "0"],
+        ["session-send", "--host", "127.0.0.1", "--mbps", "0"],
+        ["session-send", "--host", "127.0.0.1", "--size", "8192x4608"],
+        ["session-send", "--host", "127.0.0.1", "--port", "0"],
+        ["session-send", "--desconhecida"],
+    ])
+    func invalid(_ arguments: [String]) throws {
+        let run = try ProcessRunner.run(probe(), arguments)
+        #expect(run.exitCode == 2, "\(arguments): stderr \(run.standardError)")
+    }
+}

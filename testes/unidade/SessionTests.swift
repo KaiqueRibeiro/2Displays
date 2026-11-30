@@ -1,0 +1,224 @@
+import Foundation
+import Testing
+@testable import TelaExtraKit
+import TestSupport
+
+@Suite("Drop policy (before the encoder)")
+struct DropPolicyTests {
+    let policy = DropPolicy()
+
+    @Test("Below both limits, the frame is encoded")
+    func encode() {
+        #expect(policy.decide(framesInEncoder: 0, queuedBytes: 0, megabits: 25) == .encode)
+        #expect(policy.decide(framesInEncoder: 2, queuedBytes: 300_000, megabits: 25) == .encode)
+    }
+
+    @Test("Too many frames inside the encoder: dropped as encoder busy, before looking at the network")
+    func encoderBusy() {
+        #expect(policy.decide(framesInEncoder: 3, queuedBytes: 0, megabits: 25) == .drop(.encoderBusy))
+        #expect(policy.decide(framesInEncoder: 5, queuedBytes: 10_000_000, megabits: 25) == .drop(.encoderBusy))
+    }
+
+    @Test("Too many bytes waiting on the connection: dropped as network backlog")
+    func networkBacklog() {
+        #expect(policy.decide(framesInEncoder: 0, queuedBytes: 312_501, megabits: 25) == .drop(.networkBacklog))
+    }
+
+    @Test("The byte limit is 100 ms at the bitrate, never below 256 KiB")
+    func byteLimit() {
+        #expect(policy.maxQueuedBytes(megabits: 25) == 312_500)
+        #expect(policy.maxQueuedBytes(megabits: 50) == 625_000)
+        #expect(policy.maxQueuedBytes(megabits: 8) == 256 * 1024)
+        #expect(policy.decide(framesInEncoder: 0, queuedBytes: 200_000, megabits: 8) == .encode)
+    }
+}
+
+@Suite("Newest decoded frame")
+struct LatestFrameTests {
+    @Test("A newer frame replaces the waiting one, which is never shown")
+    func newestWins() {
+        let latest = LatestFrame<Int>()
+        #expect(latest.take() == nil)
+        #expect(latest.put(1) == nil)
+        #expect(latest.put(2) == 1)
+        #expect(latest.put(3) == 2)
+        #expect(latest.take() == 3)
+        #expect(latest.take() == nil)
+        #expect(latest.replacedCount == 2)
+    }
+}
+
+@Suite("Clock offset during a session")
+struct ClockTrackerTests {
+    /// An exchange `at` ms into the session: one way takes `there`, the other `back`; the
+    /// remote clock is `offset` ms ahead.
+    func sample(at: Double, there: Double, back: Double, offset: Double = 1000) -> ClockSample {
+        let t1 = UInt64(at * 1_000_000)
+        let t2 = UInt64((at + there + offset) * 1_000_000)
+        let t3 = t2 + 100_000
+        let t4 = UInt64((at + there + 0.1 + back) * 1_000_000)
+        return ClockSample(t1: t1, t2: t2, t3: t3, t4: t4)
+    }
+
+    @Test("The estimate comes from the exchange with the smallest round trip")
+    func smallestRoundTrip() throws {
+        var tracker = ClockTracker()
+        #expect(tracker.estimate == nil)
+        tracker.add(sample(at: 1000, there: 50, back: 2))
+        tracker.add(sample(at: 1100, there: 1, back: 1))
+        tracker.add(sample(at: 1200, there: 2, back: 300))
+        let estimate = try #require(tracker.estimate)
+        #expect(abs(estimate.offsetMilliseconds - 1000) < 0.01)
+        #expect(abs(estimate.uncertaintyMilliseconds - 1) < 0.01)
+        #expect(estimate.samples == 3)
+    }
+
+    @Test("Exchanges older than the window are dropped")
+    func window() throws {
+        var tracker = ClockTracker(windowSeconds: 10)
+        tracker.add(sample(at: 1000, there: 1, back: 1, offset: 500))
+        tracker.add(sample(at: 20_000, there: 5, back: 5, offset: 900))
+        let estimate = try #require(tracker.estimate)
+        #expect(tracker.samples.count == 1)
+        #expect(abs(estimate.offsetMilliseconds - 900) < 0.01)
+    }
+
+    @Test("ScreenCaptureKit's mach time converts to the monotonic clock")
+    func machTime() {
+        let converted = MonotonicClock.nanoseconds(fromMachTime: mach_absolute_time())
+        let now = MonotonicClock.now()
+        #expect(abs(MonotonicClock.milliseconds(from: converted, to: now)) < 5)
+    }
+}
+
+@Suite("Video offer (the hellos of the apps)")
+struct VideoOfferTests {
+    let offer = VideoOffer(codec: .hevc, width: 4096, height: 2304)
+
+    @Test("The Phase 1 encoder becomes a one-strip 4096×2304 HEVC offer at 60 fps")
+    func phase1() {
+        #expect(VideoOffer(EncoderConfiguration.phase1) == offer)
+        #expect(EncoderConfiguration.phase1.input == .yuv420v)
+        #expect(EncoderConfiguration.phase1.lowLatency == false)
+        #expect(EncoderConfiguration.phase1.megabits == 25)
+    }
+
+    @Test("The receiver accepts up to its screen and refuses the rest, saying why")
+    func refusal() {
+        #expect(offer.refusal(maximum: .iMacRetina4K) == nil)
+        #expect(VideoOffer(codec: .hevc, width: 1280, height: 720).refusal(maximum: .iMacRetina4K) == nil)
+        #expect(VideoOffer(codec: .hevc, width: 8192, height: 4608).refusal(maximum: .iMacRetina4K)?.contains("passa do máximo") == true)
+        #expect(VideoOffer(codec: .hevc, width: 4096, height: 2304, tiles: 2).refusal(maximum: .iMacRetina4K)?.contains("faixas") == true)
+        #expect(VideoOffer(codec: .hevc, width: 4095, height: 2304).refusal(maximum: .iMacRetina4K) != nil)
+        #expect(VideoOffer(codec: .hevc, width: 0, height: 2304).refusal(maximum: .iMacRetina4K) != nil)
+        #expect(VideoOffer(codec: .hevc, width: 4096, height: 2304, frameRate: 120).refusal(maximum: .iMacRetina4K) != nil)
+    }
+
+    func frame(codec: VideoCodec = .hevc, tile: UInt8 = 0, tileCount: UInt8 = 1, rect: TileRect) -> VideoFrame {
+        VideoFrame(tile: tile, tileCount: tileCount, codec: codec, flags: [], sequence: 1, captureTime: 0, rect: rect, parameterSets: [], nalUnits: Data([0, 0, 0, 1, 0x26]))
+    }
+
+    @Test("Only frames of the agreed codec, tiles and size pass")
+    func check() throws {
+        try offer.check(frame(rect: TileRect(x: 0, y: 0, width: 4096, height: 2304)))
+        #expect(throws: SessionError.self) { try offer.check(frame(codec: .h264, rect: TileRect(x: 0, y: 0, width: 4096, height: 2304))) }
+        #expect(throws: SessionError.self) { try offer.check(frame(rect: TileRect(x: 0, y: 0, width: 4098, height: 2304))) }
+        #expect(throws: SessionError.self) { try offer.check(frame(rect: TileRect(x: 2, y: 0, width: 4096, height: 2304))) }
+        #expect(throws: SessionError.self) { try offer.check(frame(rect: TileRect(x: 0, y: 0, width: 2048, height: 2304))) }
+        #expect(throws: SessionError.self) { try offer.check(frame(tile: 0, tileCount: 2, rect: TileRect(x: 0, y: 0, width: 2048, height: 2304))) }
+    }
+
+    @Test("The hello carries the offer and the refusal; the probes' hello stays without them")
+    func helloJSON() throws {
+        var hello = Hello.app(.sender)
+        hello.video = offer
+        let decoded = try Message(frame: Frame.decode(try Message.hello(hello).encoded()))
+        #expect(decoded == .hello(hello))
+
+        var refused = Hello.app(.listener)
+        refused.refusal = "o iMac já está mostrando outra sessão"
+        #expect(try Message(frame: Frame.decode(try Message.hello(refused).encoded())) == .hello(refused))
+
+        let probe = Hello(role: .sender, probeVersion: "teste", osVersion: "macOS fictício", architecture: "arm64", system: nil)
+        let payload = try Message.hello(probe).frame().payload
+        let text = String(decoding: payload, as: UTF8.self)
+        #expect(!text.contains("video") && !text.contains("refusal"))
+    }
+
+    @Test("The apps' hello says the version and the architecture")
+    func appHello() {
+        let hello = Hello.app(.sender)
+        #expect(hello.probeVersion == TelaExtra.version)
+        #expect(["arm64", "x86_64"].contains(hello.architecture))
+        #expect(hello.system == nil)
+    }
+}
+
+@Suite("Session statistics")
+struct SessionRecorderTests {
+    func recorder() -> SessionRecorder {
+        let offer = VideoOffer(codec: .hevc, width: 640, height: 360)
+        let configuration = CodecSamples.configuration()
+        return SessionRecorder(summary: SessionSummary(version: "teste", startedAt: "", offer: offer, encoder: configuration, drop: DropPolicy(), sender: FakeSystem.sender()))
+    }
+
+    @Test("The receiver's times come to the sender's clock through the offset")
+    func receiverTimes() throws {
+        let recorder = recorder()
+        let ms: (Double) -> UInt64 = { UInt64($0 * 1_000_000) }
+        // The receiver's clock is 5000 ms ahead.
+        let arrivals = [
+            ReceiverReport.Arrival(sequence: 0, sentAt: ms(100), arrivedAt: ms(5120), decodedAt: ms(5125), displayedAt: ms(5140)),
+            ReceiverReport.Arrival(sequence: 1, sentAt: ms(116), arrivedAt: ms(5140), decodedAt: ms(5146), displayedAt: nil),
+            ReceiverReport.Arrival(sequence: 2, sentAt: ms(132), arrivedAt: ms(5150), decodedAt: ms(5154), displayedAt: ms(5160)),
+        ]
+        let decoder = ReceiverReport.DecoderSummary(usingHardware: true, decodeMilliseconds: nil, framesDecoded: 3, errors: [], keyframeRequests: 0)
+        let clock = ClockSync.Estimate(offsetMilliseconds: 5000, uncertaintyMilliseconds: 1, samples: 10, referenceTime: 0)
+        recorder.received(ReceiverReport(phase: .session, arrivals: arrivals, decoder: decoder), clock: clock)
+
+        let snapshot = recorder.snapshot(queuedBytes: 0, clock: clock)
+        #expect(snapshot.framesDisplayed == 2)
+        #expect(abs((snapshot.captureToDisplayedP50 ?? 0) - 34) < 0.01)
+
+        let summary = recorder.finish(reason: "teste", clock: clock)
+        #expect(summary.framesReported == 3)
+        #expect(summary.framesDecoded == 3)
+        #expect(summary.framesDisplayed == 2)
+        #expect(summary.framesNotDisplayed == 1)
+        #expect(summary.usingHardwareDecoder == true)
+        let toDisplayed = try #require(summary.captureToDisplayed)
+        #expect(abs(toDisplayed.min - 28) < 0.01 && abs(toDisplayed.max - 40) < 0.01)
+        let toArrival = try #require(summary.captureToArrival)
+        #expect(abs(toArrival.min - 18) < 0.01 && abs(toArrival.max - 24) < 0.01)
+        #expect(abs((summary.arrivalToDecoded?.max ?? 0) - 6) < 0.01)
+        #expect(summary.endReason == "teste")
+    }
+
+    @Test("Without a clock estimate, nothing is converted, but the counts still add up")
+    func noClock() {
+        let recorder = recorder()
+        let arrival = ReceiverReport.Arrival(sequence: 0, sentAt: 1, arrivedAt: 2, decodedAt: 3, displayedAt: 4)
+        recorder.received(ReceiverReport(phase: .session, arrivals: [arrival]), clock: nil)
+        let summary = recorder.finish(reason: "teste", clock: nil)
+        #expect(summary.framesDisplayed == 1)
+        #expect(summary.captureToDisplayed == nil)
+    }
+
+    @Test("Each snapshot covers only its own interval")
+    func intervals() {
+        let recorder = recorder()
+        recorder.captured()
+        recorder.captured()
+        recorder.dropped(.networkBacklog)
+        recorder.sent(bytes: 1000, captureToEncoded: 20, keyFrame: true)
+        let first = recorder.snapshot(queuedBytes: 10, clock: nil)
+        #expect(first.framesCaptured == 2 && first.framesSent == 1 && first.framesDropped == 1)
+        #expect(first.captureToEncodedP50 == 20)
+        let second = recorder.snapshot(queuedBytes: 0, clock: nil)
+        #expect(second.framesCaptured == 0 && second.framesSent == 0 && second.megabits == 0)
+        let summary = recorder.finish(reason: "teste", clock: nil)
+        #expect(summary.framesDropped == ["networkBacklog": 1])
+        #expect(summary.keyFrames == 1)
+        #expect(summary.bytesSent == 1000)
+    }
+}

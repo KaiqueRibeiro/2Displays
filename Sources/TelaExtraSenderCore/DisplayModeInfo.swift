@@ -1,4 +1,5 @@
 import Foundation
+import TelaExtraKit
 
 /// One display mode as macOS reports it: the size in points and the backing size in pixels.
 public struct DisplayModeInfo: Codable, Equatable, Sendable, CustomStringConvertible {

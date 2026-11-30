@@ -1,4 +1,4 @@
-// TelaExtra Receptor (iMac): the full-screen window that will show the MacBook's virtual display (#9).
+// TelaExtra Receptor (iMac): the full-screen window that shows the MacBook's virtual display (#9).
 import AppKit
 import TelaExtraKit
 

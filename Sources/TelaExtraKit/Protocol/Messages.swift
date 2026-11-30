@@ -9,6 +9,7 @@ public enum Message: Equatable, Sendable {
     case probeData(ProbeData)
     case videoFrame(VideoFrame)
     case keyframeRequest(KeyframeRequest)
+    case frameAck(FrameAck)
 
     public var type: MessageType {
         switch self {
@@ -19,6 +20,7 @@ public enum Message: Equatable, Sendable {
         case .probeData: .probeData
         case .videoFrame: .videoFrame
         case .keyframeRequest: .keyframeRequest
+        case .frameAck: .frameAck
         }
     }
 
@@ -32,6 +34,7 @@ public enum Message: Equatable, Sendable {
         case .probeData(let data): payload = data.encoded()
         case .videoFrame(let frame): payload = frame.encoded()
         case .keyframeRequest(let request): payload = request.encoded()
+        case .frameAck(let ack): payload = ack.encoded()
         }
         guard payload.count <= type.maximumPayload else {
             throw ProtocolError.tooLarge(type: type.rawValue, length: UInt32(clamping: payload.count), limit: type.maximumPayload)
@@ -52,6 +55,7 @@ public enum Message: Equatable, Sendable {
         case .probeData: self = .probeData(try ProbeData(payload: frame.payload))
         case .videoFrame: self = .videoFrame(try VideoFrame(payload: frame.payload))
         case .keyframeRequest: self = .keyframeRequest(try KeyframeRequest(payload: frame.payload))
+        case .frameAck: self = .frameAck(try FrameAck(payload: frame.payload))
         case .tileUpdate: throw ProtocolError.reservedType(frame.type)
         }
     }
@@ -83,13 +87,20 @@ public struct Hello: Codable, Equatable, Sendable {
     public var osVersion: String
     public var architecture: String
     public var system: SystemState?
+    /// The apps' video session (#9): the sender proposes, the receiver answers with what it
+    /// accepted, or nil when it refuses. The probes leave it out.
+    public var video: VideoOffer?
+    /// Why the receiver refused the session (in Portuguese, for the sender's window).
+    public var refusal: String?
 
-    public init(role: Role, probeVersion: String, osVersion: String, architecture: String, system: SystemState?) {
+    public init(role: Role, probeVersion: String, osVersion: String, architecture: String, system: SystemState?, video: VideoOffer? = nil, refusal: String? = nil) {
         self.role = role
         self.probeVersion = probeVersion
         self.osVersion = osVersion
         self.architecture = architecture
         self.system = system
+        self.video = video
+        self.refusal = refusal
     }
 }
 
@@ -165,6 +176,8 @@ public enum ProbePhase: UInt8, Codable, Sendable, CaseIterable {
     case video = 2
     /// Real encoded video, decoded on arrival (issue #3).
     case liveVideo = 3
+    /// The apps' video session (#9): the receiver reports every second.
+    case session = 4
 }
 
 /// Filler traffic: a small header and zero padding up to the size being simulated.
@@ -232,13 +245,17 @@ public struct ReceiverReport: Codable, Equatable, Sendable {
         /// Live video: when the frame came out of the decoder (listener clock).
         public var decodedAt: UInt64?
         public var tile: UInt8?
+        /// The apps' session: when the frame reached the iMac's screen (listener clock). nil: a
+        /// newer frame replaced it before the next vsync.
+        public var displayedAt: UInt64?
 
-        public init(sequence: UInt32, sentAt: UInt64, arrivedAt: UInt64, decodedAt: UInt64? = nil, tile: UInt8? = nil) {
+        public init(sequence: UInt32, sentAt: UInt64, arrivedAt: UInt64, decodedAt: UInt64? = nil, tile: UInt8? = nil, displayedAt: UInt64? = nil) {
             self.sequence = sequence
             self.sentAt = sentAt
             self.arrivedAt = arrivedAt
             self.decodedAt = decodedAt
             self.tile = tile
+            self.displayedAt = displayedAt
         }
     }
 

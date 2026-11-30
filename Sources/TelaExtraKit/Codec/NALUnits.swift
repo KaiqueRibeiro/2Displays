@@ -10,6 +10,7 @@ public enum CodecError: Error, Equatable, Sendable, CustomStringConvertible {
     case decodeFailed(OSStatus)
     case noOutput
     case malformedFrame(String)
+    case conversionFailed(OSStatus)
 
     public var description: String {
         switch self {
@@ -22,6 +23,7 @@ public enum CodecError: Error, Equatable, Sendable, CustomStringConvertible {
         case .decodeFailed(let status): "a decodificação falhou (OSStatus \(status))"
         case .noOutput: "o VideoToolbox não devolveu nada"
         case .malformedFrame(let detail): "quadro de vídeo inválido: \(detail)"
+        case .conversionFailed(let status): "a conversão de pixels falhou (OSStatus \(status))"
         }
     }
 }

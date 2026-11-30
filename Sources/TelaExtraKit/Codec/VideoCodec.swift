@@ -1,4 +1,5 @@
 import CoreMedia
+import CoreVideo
 import Foundation
 import VideoToolbox
 
@@ -37,6 +38,29 @@ public enum VideoCodec: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// The pixels handed to the encoder.
+public enum PixelInput: String, Codable, Sendable, CaseIterable {
+    /// BGRA, 8 bits per channel: the encoder converts to 4:2:0 itself.
+    case bgra
+    /// 4:2:0 biplanar, video range ('420v'): what ScreenCaptureKit can hand over ready, converted
+    /// on the GPU, and the encoder's own format.
+    case yuv420v
+
+    public var pixelFormat: OSType {
+        switch self {
+        case .bgra: kCVPixelFormatType_32BGRA
+        case .yuv420v: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .bgra: "BGRA"
+        case .yuv420v: "420v"
+        }
+    }
+}
+
 /// What to encode and how. One encoder session per tile.
 public struct EncoderConfiguration: Codable, Equatable, Sendable {
     public var codec: VideoCodec
@@ -46,19 +70,25 @@ public struct EncoderConfiguration: Codable, Equatable, Sendable {
     public var frameRate: Double
     /// Asks for the low-latency rate control (`EnableLowLatencyRateControl`).
     public var lowLatency: Bool
+    public var input: PixelInput
 
-    public init(codec: VideoCodec, width: Int, height: Int, megabits: Double, frameRate: Double = 60, lowLatency: Bool) {
+    public init(codec: VideoCodec, width: Int, height: Int, megabits: Double, frameRate: Double = 60, lowLatency: Bool, input: PixelInput = .bgra) {
         self.codec = codec
         self.width = width
         self.height = height
         self.megabits = megabits
         self.frameRate = frameRate
         self.lowLatency = lowLatency
+        self.input = input
     }
 
     public var label: String {
-        "\(codec.label)\(lowLatency ? " baixa latência" : "") \(width)×\(height) \(EncoderSettings.number(megabits)) Mbps"
+        "\(codec.label)\(lowLatency ? " baixa latência" : "") \(width)×\(height) \(EncoderSettings.number(megabits)) Mbps\(input == .bgra ? "" : " (entrada \(input.label))")"
     }
+
+    /// The configuration of Phase 1 (#3): HEVC by the normal hardware encoder, one strip of
+    /// 4096×2304, 25 Mbps to start, fed with 420v from the capture (#9).
+    public static let phase1 = EncoderConfiguration(codec: .hevc, width: PixelSize.iMacRetina4K.width, height: PixelSize.iMacRetina4K.height, megabits: 25, lowLatency: false, input: .yuv420v)
 }
 
 /// The session settings for a configuration, as plain values: built here, applied by `VideoEncoder`.
@@ -105,6 +135,10 @@ public enum EncoderSettings {
             kVTCompressionPropertyKey_MaxKeyFrameInterval as String: .int(maxKeyFrameInterval),
             kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration as String: .double(maxKeyFrameIntervalSeconds),
             kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String: .bool(true),
+            // BT.709, like the capture (`SCStreamConfiguration.colorMatrix`) and the receiver's shader.
+            // With BGRA input, the matrix is also the one the encoder converts with.
+            kVTCompressionPropertyKey_YCbCrMatrix as String: .string(kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String),
+            kVTCompressionPropertyKey_ColorPrimaries as String: .string(kCVImageBufferColorPrimaries_ITU_R_709_2 as String),
         ]
         switch configuration.codec {
         case .hevc:

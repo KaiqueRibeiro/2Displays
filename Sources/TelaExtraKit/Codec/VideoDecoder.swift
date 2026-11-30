@@ -103,6 +103,13 @@ public final class VideoDecoder: @unchecked Sendable {
         )
     }
 
+    /// The picture size the parameter sets declare (after the conformance window), without creating a session.
+    public static func dimensions(codec: VideoCodec, parameterSets: [Data]) throws -> PixelSize {
+        let format = try makeFormatDescription(codec: codec, parameterSets: parameterSets)
+        let size = CMVideoFormatDescriptionGetPresentationDimensions(format, usePixelAspectRatio: false, useCleanAperture: true)
+        return PixelSize(width: Int(size.width.rounded()), height: Int(size.height.rounded()))
+    }
+
     // MARK: - Building
 
     static func makeFormatDescription(codec: VideoCodec, parameterSets: [Data]) throws -> CMVideoFormatDescription {
