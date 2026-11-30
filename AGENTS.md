@@ -1,4 +1,4 @@
-# TelaExtra (repositório 2Displays)
+# 2Displays
 
 Transforma o iMac num monitor estendido do MacBook. O MacBook cria um monitor virtual, captura a imagem dele, codifica e manda pela rede, e o iMac mostra essa imagem em tela cheia, pixel a pixel.
 
@@ -6,6 +6,9 @@ Transforma o iMac num monitor estendido do MacBook. O MacBook cria um monitor vi
 - **Receptor:** iMac Retina 4K 21,5" 2017 (x86_64), macOS 26 via OpenCore Legacy Patcher.
 - **Conexão:** Wi-Fi 5 GHz da casa agora; ponte Thunderbolt quando o cabo chegar. Nada pode depender do cabo.
 - Uso pessoal: sem App Store e sem notarização.
+- **Nome:** 2Displays desde a 0.5.1 (até a 0.5.0, TelaExtra, #14).
+  - No código Swift, que não aceita nome começando com número, os módulos são `TwoDisplays…`.
+  - O certificado de assinatura continua "TelaExtra Dev".
 
 O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOTES.md) e em [`docs/roadmap.md`](docs/roadmap.md).
 
@@ -22,12 +25,12 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 
 | Pasta | O que tem |
 |---|---|
-| `Sources/TelaExtraKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, sessão de vídeo (`Session/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
+| `Sources/TwoDisplaysKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, sessão de vídeo (`Session/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
 | `Sources/CGVirtualDisplayPrivate/` | Declarações da API privada do monitor virtual (crédito em `THIRD_PARTY_NOTICES.md`). |
-| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela, a tela acesa e o serviço do receptor (`ReceiverService`, testado no loopback). |
+| `Sources/TwoDisplaysSenderCore/`, `Sources/TwoDisplaysReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela, a tela acesa e o serviço do receptor (`ReceiverService`, testado no loopback). |
 | `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) e a captura sintética que os entrega a 60 Hz, para a sonda e os testes. Nunca a tela real. |
-| `Sources/telaextra-probe/` | CLI das provas de conceito da Fase 0. |
-| `Sources/TelaExtraSender/`, `Sources/TelaExtraReceiver/` | Os apps: `TelaExtra.app` (emissor, arm64) e `TelaExtra Receptor.app` (receptor, x86_64). |
+| `Sources/2displays-probe/` | CLI das provas de conceito da Fase 0 e das medições. |
+| `Sources/TwoDisplaysSender/`, `Sources/TwoDisplaysReceiver/` | Os apps: `2Displays.app` (emissor, arm64) e `2Displays Receptor.app` (receptor, x86_64). |
 | `Resources/Sender/`, `Resources/Receiver/` | Os modelos de `Info.plist` dos apps; o `scripts/empacotar` preenche a versão. |
 | `testes/unidade/`, `testes/seguranca/`, `testes/e2e/` | Alvos `UnitTests`, `SecurityTests` e `EndToEndTests` (Swift Testing). |
 | `testes/apoio/` | Alvo `TestSupport`: os simulados (loopback, receptor de vídeo, link lento) e os dados fictícios. |
@@ -38,37 +41,37 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 ```bash
 scripts/verificar           # build arm64 + x86_64, testes de unidade e de segurança
 scripts/verificar --e2e     # o mesmo + ponta a ponta (loopback com o VideoToolbox real)
-scripts/probe <comando>     # compila e roda o telaextra-probe no MacBook (scripts/probe help)
-scripts/imac <comando>      # compila para o iMac (x86_64), envia para ~/TelaExtra/ e roda lá por ssh imac
+scripts/probe <comando>     # compila e roda o 2displays-probe no MacBook (scripts/probe help)
+scripts/imac <comando>      # compila para o iMac (x86_64), envia para ~/2Displays/ e roda lá por ssh imac
 scripts/empacotar           # monta os apps em release, assina com "TelaExtra Dev", instala no MacBook e no iMac
 scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina ad hoc e só confere (os testes usam)
 ```
 
-- **Versão:** um lugar só, `Sources/TelaExtraKit/Version.swift` (`TelaExtra.version`). A sonda usa essa constante, e o `scripts/empacotar` lê a mesma linha para os `Info.plist`.
+- **Versão:** um lugar só, `Sources/TwoDisplaysKit/Version.swift` (`TwoDisplays.version`). A sonda usa essa constante, e o `scripts/empacotar` lê a mesma linha para os `Info.plist`.
 - **Assinatura:** só o dono roda o `scripts/empacotar` sem `--check`. Na primeira vez, o macOS pede a senha dele para o `codesign` usar a chave. Dentro dos testes, o script recusa tudo que não for o `--check`.
 - **Apps abertos:** o `scripts/empacotar` recusa instalar (código 5) com o emissor aberto no MacBook ou o receptor aberto no iMac. O roteiro pede para fechar os dois antes.
 - **Autoteste do receptor:** o MacBook não tem o Rosetta, então o app x86_64 só roda no iMac. O `scripts/empacotar` roda o `--self-test` do receptor lá, depois de instalar.
 
-- **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
+- **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/2Displays/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
 - **Medição de codec:**
-  1. `scripts/probe encode`: a matriz; os streams ficam em `~/Library/Caches/TelaExtra/probe/streams`.
-  2. `scp -q -r ~/Library/Caches/TelaExtra/probe/streams imac:TelaExtra/`.
-  3. `scripts/imac decode --dir TelaExtra/streams`.
+  1. `scripts/probe encode`: a matriz; os streams ficam em `~/Library/Caches/2Displays/probe/streams`.
+  2. `scp -q -r ~/Library/Caches/2Displays/probe/streams imac:2Displays/`.
+  3. `scripts/imac decode --dir 2Displays/streams`.
   - **Ao vivo:** `scripts/imac decode --listen --once --seconds 300` em segundo plano e `scripts/probe stream`.
-- **Metal do receptor:** `scripts/imac render` (quadros sintéticos) ou `ssh imac TelaExtra/telaextra-probe render --file TelaExtra/streams/<stream>.tlxv`. É fora da tela: nada aparece no iMac.
+- **Metal do receptor:** `scripts/imac render` (quadros sintéticos) ou `ssh imac 2Displays/2displays-probe render --file 2Displays/streams/<stream>.tlxv`. É fora da tela: nada aparece no iMac.
 - **Sessão dos apps entre os dois Macs, sem tocar nas telas:**
   1. `scripts/imac session-listen --once --seconds 120` em segundo plano;
-  2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`.
-- **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/TelaExtra/sessoes/`.
+  2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/2Displays/probe/<nome>.json`.
+- **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/2Displays/sessoes/`.
   - `scripts/probe session-report` analisa o resumo mais recente; com `scripts/probe session-report <arquivo>`, um resumo dado (também os do `session-send --json`).
   - A análise traz o total, o atraso mais frequente segundo a segundo e as travadas. Os números vão para o `NOTES.md`.
   - O dono não precisa anotar números durante a sessão.
 
-- **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
+- **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/2Displays/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
 - **Build do VS Code:**
-  - A extensão Swift compila em `.build`, que é um atalho para `~/Library/Caches/TelaExtra/build/vscode`.
+  - A extensão Swift compila em `.build`, que é um atalho para `~/Library/Caches/2Displays/build/vscode`.
   - O teste de segurança falha em três casos: se a `.build` voltar a ser uma pasta dentro do projeto, se o atalho apontar para dentro dele ou se estiver quebrado.
-  - Para refazer o atalho, tire a `.build` do caminho (mova a pasta para `~/Library/Caches/TelaExtra/build/vscode`, se ela ainda não existir) e rode `mkdir -p ~/Library/Caches/TelaExtra/build/vscode` e `ln -s ~/Library/Caches/TelaExtra/build/vscode .build`.
+  - Para refazer o atalho, tire a `.build` do caminho (mova a pasta para `~/Library/Caches/2Displays/build/vscode`, se ela ainda não existir) e rode `mkdir -p ~/Library/Caches/2Displays/build/vscode` e `ln -s ~/Library/Caches/2Displays/build/vscode .build`.
 - **Swift Testing sem Xcode:** o `swift test` precisa de `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`. O `verificar` já passa.
 - **iMac:** por SSH, com o apelido `imac` (`ssh imac …`, `scp … imac:…`).
 
@@ -83,10 +86,10 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
   - a `.build` do VS Code fora da sincronização do iCloud.
 - **Ponta a ponta:** não há interface web, então o Playwright da base não se aplica. Os testes ponta a ponta são de loopback:
   - quadros sintéticos → VideoToolbox real → TCP em 127.0.0.1 → decodificação → comparação;
-  - o CLI e os apps são rodados como processos, com `TELAEXTRA_TEST=1`.
+  - o CLI e os apps são rodados como processos, com `TWODISPLAYS_TEST=1`.
 - **Simulados (`testes/apoio/`):** os testes nunca criam monitor virtual real, não capturam a tela, não anunciam no Bonjour da rede da casa e não tocam o Keychain real.
   - O código que toca o sistema chama `TestEnvironment.refuseInTests(_:)` primeiro.
-  - O `TestEnvironment` reconhece o teste pela variável `TELAEXTRA_TEST=1` e pelo Swift Testing ou XCTest carregados no processo.
+  - O `TestEnvironment` reconhece o teste pela variável `TWODISPLAYS_TEST=1` e pelo Swift Testing ou XCTest carregados no processo.
 - **Dados fictícios:** os textos e as imagens dos testes são gerados ou inventados. Prints da tela real nunca entram no repositório.
 - **Prints de tela:** quando houver tela (overlay, menu, aviso), confira com imagens geradas fora da tela (offscreen) com dados fictícios, salvas no scratchpad da sessão, antes de mandar o roteiro.
 

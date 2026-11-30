@@ -1,8 +1,23 @@
 # Changelog
 
-Todas as mudanças relevantes do TelaExtra ficam aqui.
+Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se chamava TelaExtra; as seções antigas guardam o nome da época.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
+
+## [0.5.1] · Alpha · 2026-11-30
+
+### Mudado
+- **O app passa a se chamar 2Displays** (#14), como o repositório e a pasta do projeto. Nada muda no funcionamento.
+  - **Os apps:** `2Displays.app` no MacBook e `2Displays Receptor.app` no iMac. O monitor virtual aparece como "2Displays" em Ajustes do Sistema → Monitores.
+  - **Identificadores:** `local.2displays.sender` e `local.2displays.receiver`. Com eles, o macOS pede de novo, uma vez, a Gravação de Tela e a Rede Local.
+  - **Rede:** o serviço do Bonjour passa a ser `_2displays._tcp`, e o protocolo começa com `2DSP`. Um app antigo e um novo não se enxergam.
+  - **Pastas:** `~/Library/Caches/2Displays/` no MacBook e `~/2Displays/` no iMac. Os resumos das sessões e os arquivos da sonda foram junto.
+  - **Sonda:** `2displays-probe`.
+  - **Código:** os módulos `TwoDisplaysKit`, `TwoDisplaysSenderCore` e `TwoDisplaysReceiverCore`. Um nome no Swift não pode começar com número.
+  - **O certificado continua "TelaExtra Dev":** ele só aparece na assinatura.
+- **`scripts/empacotar`:**
+  - na primeira instalação com o nome novo, manda os apps antigos (`TelaExtra.app` e `TelaExtra Receptor.app`) para o Lixo de cada Mac;
+  - recusa instalar também com algum deles aberto.
 
 ## [0.5.0] · Alpha · 2026-11-30
 
