@@ -17,7 +17,8 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 - [x] **0.5.1** · O app passa a se chamar 2Displays: os apps, os identificadores, as pastas e o código (#14).
 - [x] **0.6.0** · Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada (#10).
   - TLS 1.2 `ECDHE_PSK_WITH_CHACHA20_POLY1305`, porque o Network.framework não faz PSK no TLS 1.3. A janela de pareamento abre com P no iMac.
-- [ ] **0.7.0** · Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho (#11).
+- [x] **0.7.0** · Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho (#11).
+  - Camada AppKit por cima do vídeo, com S no iMac ou a caixa "Estatísticas no iMac" no MacBook. O último segundo e o máximo de 5 s.
 
 ## Fase 2 · Qualidade "quase HDMI" (Beta)
 
