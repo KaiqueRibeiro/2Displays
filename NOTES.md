@@ -70,6 +70,30 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 
 ## Números medidos
 
+### 2026-11-30 · Rodada 4: os três modos do iMac, já com o registro por segundo (#9)
+
+- **Versões:** os apps 0.5.0 da branch do #9, com o registro por segundo, a correção do reset e a recusa do empacotar.
+- **Condições:**
+  - três sessões curtas, cada uma num modo do iMac;
+  - o MacBook pelo Wi-Fi e o iMac pelo cabo do roteador;
+  - cada sessão terminou por ⌘Q: a primeira no MacBook, as outras duas no receptor.
+- **Números** (`scripts/probe session-report`):
+
+  | Modo do iMac | Duração | Na tela | Descartes | Chegada ao iMac, p95 | Até a tela: p50 / p95 / máx | p95 do segundo, mais frequente |
+  |---|---|---|---|---|---|---|
+  | "parece 2304 × 1296" | 52 s | 97% | 1 | 24 ms | 62 / 68 / 284 ms | 50–75 ms (81% dos segundos) |
+  | **"parece 2048 × 1152" (1:1)** | 50 s | 98% | 4 | 23 ms | 64 / 71 / 225 ms | 50–75 ms (96%) |
+  | "parece 2560 × 1440" | 20 s | 94% | 6 | 24 ms | 66 / 70 / 363 ms | 50–75 ms (85%) |
+
+- **Leitura:**
+  - **Wi-Fi do MacBook calmo:** o p95 até a chegada foi de 23–24 ms, contra 67 ms na sessão anterior. Com isso, de 94 a 98% dos quadros foram à tela.
+  - **Travadas:** quase só no primeiro segundo, o do keyframe inicial, que é grande e enche a fila.
+  - **O modo do iMac não muda o atraso:** o 1:1 só afeta a nitidez.
+  - **O que sobra no atraso:** da captura ao quadro decodificado vão uns 20 ms; do decodificado à tela, uns 42 ms (2 a 3 vsyncs). Esse trecho final é o alvo do ajuste fino da Fase 2: o display link, a fila da `CAMetalLayer` e a composição do macOS.
+- **Encerramentos:**
+  - o ⌘Q no MacBook salvou o resumo ("o TelaExtra foi encerrado");
+  - o ⌘Q no receptor apareceu no MacBook como "o outro lado fechou a conexão", sem erro de rede.
+
 ### 2026-11-30 · Segunda sessão real: o iMac no cabo (#9)
 
 - **Versões:** as mesmas da primeira sessão.
@@ -106,7 +130,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 - **Leitura:**
   - **O Wi-Fi do iMac era a maior fonte dos picos e dos descartes.** Sem ele, o p95 caiu para um terço, e os descartes quase sumiram. O dono notou travadas bem menores, e até vídeos rodando bem.
   - **O que sobra do Wi-Fi:** o trecho do MacBook ainda dá um p95 de 67 ms até a chegada.
-  - **Quadros que não chegam à tela:** continuam em 32% mesmo sem os picos do iMac. Não são só as rajadas: o MacBook captura a 60 Hz e o iMac mostra a 60 Hz, com relógios sem acerto entre si. Com alguns milissegundos de variação, às vezes chegam dois quadros no mesmo vsync e nenhum no seguinte. O ritmo de exibição (*frame pacing*) entra no ajuste fino da Fase 2.
+  - **Quadros que não chegam à tela:** continuam em 32%. Nesta sessão, o Wi-Fi do MacBook ainda variava (p95 de 67 ms até a chegada). Na rodada 4, com ele calmo (p95 de 23 ms), foram à tela de 94 a 98%. Os quadros pulados vêm quase todos da variação do Wi-Fi, e não dos dois relógios de 60 Hz.
 
 ### 2026-11-30 · Primeira sessão real do app (#9)
 
@@ -361,7 +385,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 
 - **Quadros pulados pelo Wi-Fi (#9):**
   - **O que acontece:** depois de cada pico, os quadros chegam em rajada. O receptor mostra só o mais novo de cada vsync, então uma parte dos quadros decodificados nunca aparece: 39% na medição sintética de 29/11 e 32% nas duas sessões reais. Na primeira, outros 18% dos quadros capturados foram descartados antes do codificador, pela rede.
-  - **Com o iMac no cabo:** os descartes caem para 0,9%, mas os 32% continuam. Parte vem dos dois relógios de 60 Hz sem acerto entre si, e não só do Wi-Fi.
+  - **Com o iMac no cabo:** os descartes caem para 0,9%. Os 32% caem para 2–6% quando o Wi-Fi do MacBook também está calmo (rodada 4). Com o MacBook também no cabo, a variação que sobra deve sumir.
   - **Como fica a imagem:** sempre a mais recente, mas o movimento pode parecer aos saltos.
   - **O que pode resolver:** a medição sem `awdl0` e por cabo (#6) e o ajuste fino da Fase 2.
 - **Permissões do macOS no primeiro uso:**

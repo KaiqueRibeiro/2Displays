@@ -45,10 +45,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - **Sessão sintética 4K pelo Wi-Fi:** 1171 de 1200 quadros enviados e decodificados, com 29 descartados antes do codificador. Da captura ao quadro desenhado: mínimo de 31 ms e mediana de 63 ms. Os picos do `awdl0` continuam nos p95.
 - **Sessões reais, da captura à tela do iMac:**
 
-  | | Wi-Fi nos dois Macs (10 min) | iMac no cabo do roteador (3,5 min) |
-  |---|---|---|
-  | Atraso, mediana / p95 | 65 / 244 ms | 61 / 74 ms |
-  | Descartados pela rede | 18% | 0,9% |
+  | | Wi-Fi nos dois Macs (10 min) | iMac no cabo do roteador (3,5 min) | iMac no cabo, Wi-Fi do MacBook calmo (2 min) |
+  |---|---|---|---|
+  | Atraso, mediana / p95 | 65 / 244 ms | 61 / 74 ms | 62–66 / 68–71 ms |
+  | Descartados pela rede | 18% | 0,9% | menos de 1% |
+  | Decodificados que foram à tela | 68% | 68% | 94–98% |
 - Detalhes no `NOTES.md`.
 
 ## [0.4.0] · Alpha · 2026-11-29
