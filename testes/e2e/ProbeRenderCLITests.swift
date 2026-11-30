@@ -1,16 +1,16 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// `render` runs as a process, marked as a test: the receiver's Metal path off screen, with
 /// synthetic frames or a stream file. Nothing is shown on the screen.
-@Suite("telaextra-probe render (CLI)", .serialized)
+@Suite("2displays-probe render (CLI)", .serialized)
 struct ProbeRenderCLITests {
     func probe() throws -> URL {
         try #require(
-            BuildProducts.executable("telaextra-probe"),
-            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+            BuildProducts.executable("2displays-probe"),
+            "2displays-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
         )
     }
 
@@ -32,7 +32,7 @@ struct ProbeRenderCLITests {
 
     @Test("A stream file is decoded by hardware and every frame drawn")
     func streamFile() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-render-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("2displays-render-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let encoded = try ProcessRunner.run(probe(), ["encode", "--size", "640x360", "--mbps", "4", "--input", "420v", "--seconds", "0.5", "--output", folder.path], timeout: 60)

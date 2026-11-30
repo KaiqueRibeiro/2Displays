@@ -1,6 +1,6 @@
 import Testing
-import TelaExtraKit
-@testable import TelaExtraSenderCore
+import TwoDisplaysKit
+@testable import TwoDisplaysSenderCore
 
 /// Inside the tests, the real virtual display and the display configuration are refused.
 @Suite("Virtual display guard")

@@ -1,8 +1,8 @@
 import Foundation
 import SyntheticFrames
 import Testing
-import TelaExtraKit
-import TelaExtraReceiverCore
+import TwoDisplaysKit
+import TwoDisplaysReceiverCore
 import TestSupport
 
 /// The receiver app's own service (`ReceiverService`), on loopback and without Bonjour: who gets

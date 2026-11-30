@@ -33,6 +33,6 @@ struct AppBundleSecurityTests {
         let script = try #require(RepositoryFiles.text("scripts/empacotar"))
         let identities = script.split(separator: "\n").filter { $0.contains("identidade=") }.map { $0.trimmingCharacters(in: .whitespaces) }
         #expect(identities.sorted() == ["identidade=\"-\"", "identidade=\"TelaExtra Dev\""], "\(identities)")
-        #expect(script.contains("TELAEXTRA_TEST"))
+        #expect(script.contains("TWODISPLAYS_TEST"))
     }
 }

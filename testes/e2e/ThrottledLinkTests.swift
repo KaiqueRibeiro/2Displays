@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// The network probe through `ThrottledLink`: the measurements must report what was injected.

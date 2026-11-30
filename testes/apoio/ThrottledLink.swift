@@ -1,6 +1,6 @@
 import Foundation
 import Network
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// A TCP relay on 127.0.0.1 between the probe and its listener that degrades the link on demand:
 ///
@@ -21,7 +21,7 @@ public final class ThrottledLink: @unchecked Sendable {
     private let targetPort: UInt16
     /// Bytes the relay holds per direction before it stops reading (then TCP pushes back).
     fileprivate let bufferLimit: Int
-    private let queue = DispatchQueue(label: "local.telaextra.tests.throttled-link")
+    private let queue = DispatchQueue(label: "local.2displays.tests.throttled-link")
     private var listener: NWListener?
 
     // Touched only on `queue`.

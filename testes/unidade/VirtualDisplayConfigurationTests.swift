@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-import TelaExtraKit
-@testable import TelaExtraSenderCore
+import TwoDisplaysKit
+@testable import TwoDisplaysSenderCore
 
 @Suite("Virtual display configuration")
 struct VirtualDisplayConfigurationTests {
@@ -19,7 +19,7 @@ struct VirtualDisplayConfigurationTests {
         #expect(configuration.hiDPI)
         #expect(configuration.modes == [.init(width: 2048, height: 1152, refreshRate: 60)])
         #expect(configuration.sizeInMillimeters == .init(width: 476, height: 268))
-        #expect(configuration.name == "TelaExtra")
+        #expect(configuration.name == "2Displays")
     }
 
     @Test("Variant B adds the full-pixel mode")
@@ -69,7 +69,7 @@ struct VirtualDisplayConfigurationTests {
     func privateObjects() {
         let configuration = VirtualDisplayConfiguration.standard(variant: .b)
         let descriptor = VirtualDisplayController.makeDescriptor(configuration)
-        #expect(descriptor.name == "TelaExtra")
+        #expect(descriptor.name == "2Displays")
         #expect(descriptor.maxPixelsWide == 4096)
         #expect(descriptor.maxPixelsHigh == 2304)
         #expect(descriptor.sizeInMillimeters == CGSize(width: 476, height: 268))

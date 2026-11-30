@@ -2,8 +2,8 @@ import CoreVideo
 import Foundation
 import SyntheticFrames
 import Testing
-import TelaExtraKit
-import TelaExtraReceiverCore
+import TwoDisplaysKit
+import TwoDisplaysReceiverCore
 import TestSupport
 
 /// The apps' whole video path, with the capture replaced by synthetic frames: sender session →

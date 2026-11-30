@@ -1,5 +1,5 @@
 import Foundation
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// A child process that keeps running while the test does other things (a listener, for example).
 /// Its output is read line by line as it comes. Always marked as running inside the tests.

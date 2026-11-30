@@ -1,5 +1,5 @@
 import Testing
-@testable import TelaExtraKit
+@testable import TwoDisplaysKit
 
 /// The guard that keeps real resources out of the tests must be active inside the tests.
 @Suite("Test guard")

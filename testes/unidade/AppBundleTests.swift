@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 @Suite("App bundles and self-test")
@@ -11,13 +11,13 @@ struct AppBundleTests {
             "CFBundleIdentifier": app.bundleIdentifier,
             "CFBundleExecutable": app.executable,
             "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": TelaExtra.version,
+            "CFBundleShortVersionString": TwoDisplays.version,
             "CFBundleVersion": "1",
             "LSMinimumSystemVersion": "26.0",
             "NSPrincipalClass": "NSApplication",
             "NSHighResolutionCapable": true,
             "NSLocalNetworkUsageDescription": "Usa a rede local para um teste fictício.",
-            "NSBonjourServices": ["_telaextra._tcp"],
+            "NSBonjourServices": ["_2displays._tcp"],
         ]
     }
 
@@ -25,7 +25,7 @@ struct AppBundleTests {
     func template(_ folder: String) throws -> [String: Any] {
         let text = try #require(RepositoryFiles.text("Resources/\(folder)/Info.plist"))
         let filled = text
-            .replacingOccurrences(of: "<string>__VERSION__</string>", with: "<string>\(TelaExtra.version)</string>")
+            .replacingOccurrences(of: "<string>__VERSION__</string>", with: "<string>\(TwoDisplays.version)</string>")
             .replacingOccurrences(of: "<string>__BUILD__</string>", with: "<string>42</string>")
         let plist = try PropertyListSerialization.propertyList(from: Data(filled.utf8), format: nil)
         return try #require(plist as? [String: Any])
@@ -33,11 +33,14 @@ struct AppBundleTests {
 
     @Test("The identifiers, binaries and architectures of the two apps")
     func kinds() {
-        #expect(AppKind.sender.bundleIdentifier == "local.telaextra.sender")
-        #expect(AppKind.receiver.bundleIdentifier == "local.telaextra.receiver")
+        #expect(AppKind.sender.bundleIdentifier == "local.2displays.sender")
+        #expect(AppKind.receiver.bundleIdentifier == "local.2displays.receiver")
         #expect(AppKind.sender.architecture == "arm64")
         #expect(AppKind.receiver.architecture == "x86_64")
-        #expect(AppKind.receiver.bundleName == "TelaExtra Receptor.app")
+        #expect(AppKind.sender.bundleName == "2Displays.app")
+        #expect(AppKind.receiver.bundleName == "2Displays Receptor.app")
+        #expect(AppKind.sender.executable == "2Displays")
+        #expect(AppKind.receiver.executable == "2DisplaysReceptor")
     }
 
     @Test("A complete Info.plist passes", arguments: AppKind.allCases)
@@ -74,12 +77,12 @@ struct AppBundleTests {
             let text = try #require(RepositoryFiles.text("Resources/\(folder)/Info.plist"))
             #expect(text.contains("<string>__VERSION__</string>"))
             #expect(text.contains("<string>__BUILD__</string>"))
-            #expect(!text.contains("<string>\(TelaExtra.version)</string>"), "versão escrita à mão em \(folder)")
+            #expect(!text.contains("<string>\(TwoDisplays.version)</string>"), "versão escrita à mão em \(folder)")
         }
         // scripts/empacotar reads this exact line.
-        let source = try #require(RepositoryFiles.text("Sources/TelaExtraKit/Version.swift"))
-        #expect(source.contains("static let version = \"\(TelaExtra.version)\""))
-        #expect(TelaExtra.version.split(separator: ".").count == 3)
+        let source = try #require(RepositoryFiles.text("Sources/TwoDisplaysKit/Version.swift"))
+        #expect(source.contains("static let version = \"\(TwoDisplays.version)\""))
+        #expect(TwoDisplays.version.split(separator: ".").count == 3)
     }
 
     @Test("The real install refuses while either app is open, before compiling anything", arguments: AppKind.allCases)

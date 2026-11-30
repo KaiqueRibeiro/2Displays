@@ -1,7 +1,7 @@
 import CoreVideo
 import Foundation
 import SyntheticFrames
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// Small real streams for the tests: synthetic frames through the real VideoToolbox encoder.
 public enum CodecSamples {

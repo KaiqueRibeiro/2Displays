@@ -1,21 +1,21 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// `encode`, `decode` and `stream` run as processes, marked as tests: streams in a temporary
 /// folder, loopback only, no Bonjour.
-@Suite("telaextra-probe encode, decode and stream (CLI)", .serialized)
+@Suite("2displays-probe encode, decode and stream (CLI)", .serialized)
 struct ProbeCodecCLITests {
     func probe() throws -> URL {
         try #require(
-            BuildProducts.executable("telaextra-probe"),
-            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+            BuildProducts.executable("2displays-probe"),
+            "2displays-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
         )
     }
 
     func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-streams-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("2displays-streams-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
@@ -125,6 +125,6 @@ struct ProbeCodecCLITests {
     func usageErrors(arguments: [String]) throws {
         let result = try ProcessRunner.run(probe(), arguments)
         #expect(result.exitCode == 2, "argumentos: \(arguments), stderr: \(result.standardError)")
-        #expect(result.standardError.contains("Uso: telaextra-probe"))
+        #expect(result.standardError.contains("Uso: 2displays-probe"))
     }
 }

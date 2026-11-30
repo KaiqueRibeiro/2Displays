@@ -1,5 +1,5 @@
 import Foundation
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// Runs a built executable as a child process, always marked as running inside the tests.
 public struct ProcessResult: Sendable {

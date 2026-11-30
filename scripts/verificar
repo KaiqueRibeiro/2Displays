@@ -17,7 +17,7 @@ for arg in "$@"; do
 done
 
 # Os testes e os processos que eles abrem se reconhecem como teste (TestEnvironment).
-export TELAEXTRA_TEST=1
+export TWODISPLAYS_TEST=1
 
 nomes=()
 resultados=()
@@ -32,7 +32,7 @@ etapa() {
 swift_build() { swift build --package-path "$raiz" "$@"; }
 swift_test() { swift test --package-path "$raiz" --scratch-path "$cache/arm64" "${flags_arm64[@]}" "$@"; }
 
-# O build arm64 também compila o telaextra-probe que os testes ponta a ponta rodam como processo.
+# O build arm64 também compila o 2displays-probe que os testes ponta a ponta rodam como processo.
 etapa "Build arm64 (emissor e módulo comum)" \
   swift_build --scratch-path "$cache/arm64" "${flags_arm64[@]}"
 etapa "Build x86_64 (receptor e módulo comum, para o iMac)" \

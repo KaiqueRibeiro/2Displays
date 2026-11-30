@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila o telaextra-probe para o iMac (x86_64), envia para ~/TelaExtra/ no iMac e roda lá por SSH.
+# Compila o 2displays-probe para o iMac (x86_64), envia para ~/2Displays/ no iMac e roda lá por SSH.
 #
 # Uso: scripts/imac net-listen --once --seconds 600   → escuta a sonda de rede no iMac
 #      scripts/imac version                            → confere a versão que está no iMac
@@ -8,21 +8,21 @@
 set -uo pipefail
 source "$(dirname "$0")/comum.sh"
 
-log="$(mktemp -t telaextra-build)"
-if ! swift build --package-path "$raiz" --scratch-path "$cache/x86_64" --triple x86_64-apple-macosx26.0 --product telaextra-probe > "$log" 2>&1; then
+log="$(mktemp -t 2displays-build)"
+if ! swift build --package-path "$raiz" --scratch-path "$cache/x86_64" --triple x86_64-apple-macosx26.0 --product 2displays-probe > "$log" 2>&1; then
   cat "$log"
   echo ""
-  echo "O build x86_64 do telaextra-probe falhou (log acima)."
+  echo "O build x86_64 do 2displays-probe falhou (log acima)."
   rm -f "$log"
   exit 1
 fi
 rm -f "$log"
 
-ssh imac mkdir -p TelaExtra || { echo "Sem acesso ao iMac por SSH (ssh imac)."; exit 1; }
-scp -q "$produtos_x86_64/telaextra-probe" imac:TelaExtra/telaextra-probe || { echo "A cópia para o iMac falhou."; exit 1; }
+ssh imac mkdir -p 2Displays || { echo "Sem acesso ao iMac por SSH (ssh imac)."; exit 1; }
+scp -q "$produtos_x86_64/2displays-probe" imac:2Displays/2displays-probe || { echo "A cópia para o iMac falhou."; exit 1; }
 
 # Com um terminal, o -t repassa o Ctrl+C ao processo no iMac.
 tty=()
 [[ -t 0 ]] && tty=(-t)
 # O bash 3.2 do macOS trata o array vazio como variável não definida (set -u): daí a forma ${a[@]+...}.
-exec ssh ${tty[@]+"${tty[@]}"} imac TelaExtra/telaextra-probe "$@"
+exec ssh ${tty[@]+"${tty[@]}"} imac 2Displays/2displays-probe "$@"

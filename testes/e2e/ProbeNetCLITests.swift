@@ -1,15 +1,15 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// `net-listen` and `net-run` run as processes, marked as tests: loopback only, no Bonjour.
-@Suite("telaextra-probe net-listen and net-run (CLI)", .serialized)
+@Suite("2displays-probe net-listen and net-run (CLI)", .serialized)
 struct ProbeNetCLITests {
     func probe() throws -> URL {
         try #require(
-            BuildProducts.executable("telaextra-probe"),
-            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+            BuildProducts.executable("2displays-probe"),
+            "2displays-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
         )
     }
 
@@ -117,6 +117,6 @@ struct ProbeNetCLITests {
     func usageErrors(arguments: [String]) throws {
         let result = try ProcessRunner.run(probe(), arguments)
         #expect(result.exitCode == 2, "argumentos: \(arguments), stderr: \(result.standardError)")
-        #expect(result.standardError.contains("Uso: telaextra-probe"))
+        #expect(result.standardError.contains("Uso: 2displays-probe"))
     }
 }

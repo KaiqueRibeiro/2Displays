@@ -1,8 +1,8 @@
 import Foundation
 import Testing
-import TelaExtraKit
-import TelaExtraReceiverCore
-import TelaExtraSenderCore
+import TwoDisplaysKit
+import TwoDisplaysReceiverCore
+import TwoDisplaysSenderCore
 import TestSupport
 
 /// The receiver app takes video from the network: until the pairing (#10), anyone on the network

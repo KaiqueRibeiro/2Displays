@@ -2,7 +2,7 @@
 //
 // Based on the header shipped with DeskPad (MIT, see THIRD_PARTY_NOTICES.md), corrected against the
 // Objective-C runtime of macOS 27.2.1: the mode's width and height are `unsigned int`, not NSUInteger
-// (type encoding `@32@0:8I16I20d24`). Only what TelaExtra uses is declared.
+// (type encoding `@32@0:8I16I20d24`). Only what 2Displays uses is declared.
 //
 // This is a private API: it can change with any macOS update. See NOTES.md, "Depois de atualizar".
 

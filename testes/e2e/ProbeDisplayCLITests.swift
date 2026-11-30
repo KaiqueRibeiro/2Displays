@@ -1,12 +1,12 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
-@testable import TelaExtraSenderCore
+@testable import TwoDisplaysSenderCore
 
-/// Runs the built `telaextra-probe` as a process. It never creates a display here: the dry run
+/// Runs the built `2displays-probe` as a process. It never creates a display here: the dry run
 /// creates nothing, and the real run is refused because the child is marked as a test.
-@Suite("telaextra-probe display (CLI)", .serialized)
+@Suite("2displays-probe display (CLI)", .serialized)
 struct ProbeDisplayCLITests {
     struct DryRun: Decodable {
         var configuration: VirtualDisplayConfiguration
@@ -16,8 +16,8 @@ struct ProbeDisplayCLITests {
 
     func probe() throws -> URL {
         try #require(
-            BuildProducts.executable("telaextra-probe"),
-            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+            BuildProducts.executable("2displays-probe"),
+            "2displays-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
         )
     }
 
@@ -63,13 +63,13 @@ struct ProbeDisplayCLITests {
     func usageErrors(arguments: [String]) throws {
         let result = try ProcessRunner.run(probe(), arguments)
         #expect(result.exitCode == 2, "argumentos: \(arguments)")
-        #expect(result.standardError.contains("Uso: telaextra-probe"))
+        #expect(result.standardError.contains("Uso: 2displays-probe"))
     }
 
     @Test("version prints the probe version")
     func version() throws {
         let result = try ProcessRunner.run(probe(), ["version"])
         #expect(result.exitCode == 0)
-        #expect(result.standardOutput.hasPrefix("telaextra-probe "))
+        #expect(result.standardOutput.hasPrefix("2displays-probe "))
     }
 }

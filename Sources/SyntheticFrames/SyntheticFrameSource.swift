@@ -2,7 +2,7 @@ import CoreGraphics
 import CoreText
 import CoreVideo
 import Foundation
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// BGRA frames with fictitious code text, like an editor with syntax highlighting: colored text on
 /// a dark background is the hard case for 4:2:0. The frames scroll for `scrollFrames`, then stay

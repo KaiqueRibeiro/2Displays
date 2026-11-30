@@ -14,6 +14,7 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 - [x] **0.4.0** · Apps montados e assinados com o certificado "TelaExtra Dev" (#8).
 - [x] **0.5.0** · Monitor virtual → captura (ScreenCaptureKit) → HEVC → TCP → decodificação → tela cheia 1:1 no iMac (#9).
   - HEVC pelo `ave.hevc`, uma faixa de 4096×2304, 25 Mbps, captura em 420v, NV12 e Metal no receptor.
+- [x] **0.5.1** · O app passa a se chamar 2Displays: os apps, os identificadores, as pastas e o código (#14).
 - [ ] **0.6.0** · Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada (#10).
 - [ ] **0.7.0** · Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho (#11).
 

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 
 @Suite("Clock offset (ClockSync)")
 struct ClockSyncTests {
