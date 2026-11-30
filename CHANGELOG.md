@@ -40,7 +40,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
   - o shader dá 38 dB contra a origem;
   - os quadros decodificados por hardware vão direto para a textura.
 - **Sessão sintética 4K pelo Wi-Fi:** 1171 de 1200 quadros enviados e decodificados, com 29 descartados antes do codificador. Da captura ao quadro desenhado: mínimo de 31 ms e mediana de 63 ms. Os picos do `awdl0` continuam nos p95.
-- **Primeira sessão real, 10 minutos pelo Wi-Fi:**
+- **Primeira sessão real, 10 minutos, com o MacBook no Wi-Fi e o iMac no cabo do roteador:**
   - da captura à tela do iMac, mediana de 65 ms e p95 de 244 ms;
   - 18% dos quadros descartados antes do codificador, pela rede;
   - 68% dos que chegaram foram para a tela.

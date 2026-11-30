@@ -8,8 +8,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 |---|---|---|
 | Máquina | MacBook Air M2 (Mac14,2), 16 GB | iMac Retina 4K 21,5" 2017 (iMac18,2), Intel, AMD Radeon Pro (Polaris) |
 | macOS | 27.2.1 (26B131) | 26.7.2 (25G332) via OpenCore Legacy Patcher 3.0.0 |
-| Tela | 2560×1664 interna | 4096×2304 ("parece 2048×1152") |
-| Rede | Wi-Fi 6, canal 52, 80 MHz, −39 dBm, 1200 Mbps de taxa de link (`en0`) | Wi-Fi 5 (802.11ac, `en1`); firewall do macOS desligado |
+| Tela | 2560×1664 interna | 4096×2304; o padrão é "parece 2048×1152", e em 2026-11-30 estava em "parece 2304×1296" |
+| Rede | Wi-Fi 6, canal 52, 80 MHz, −39 dBm, 1200 Mbps de taxa de link (`en0`). Ponte Thunderbolt (`bridge0`) sem uso. | Ethernet de 1 Gbit/s ligada ao roteador (`en0`) e Wi-Fi 5 (802.11ac, `en1`), as duas ativas em 2026-11-30. Ponte Thunderbolt (`bridge0`) sem uso. Firewall do macOS desligado. |
 | Ferramentas | Command Line Tools com Swift 6.4.2 e SDK macOS 27.2. Sem Xcode. | Só roda os binários |
 
 ## Decisões
@@ -45,6 +45,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | Um segundo "trava" quando teve descarte antes do codificador ou p95 da captura à tela acima de 150 ms | Os dois são o que o dono vê como salto: quadros que nunca saem, ou uma imagem que chega bem depois. 150 ms é mais que o dobro do p50 medido. |
 | 2026-11-30 | O receptor relata a cada 0,5 s, e o emissor fecha o segundo a cada 1 s | Com os dois em 1 s, os relógios se desencontram: numa sessão de 31 s, 6 segundos ficaram sem relatório. Com 0,5 s, nenhum. |
 | 2026-11-30 | O resumo é gravado no próprio fim da sessão, antes de o app responder ao ⌘Q | Antes, a gravação dependia da ordem de duas tarefas na thread principal, e o app podia fechar antes de gravar. |
+| 2026-11-30 | Um reset vindo do outro lado (`ECONNRESET`) é o outro lado fechando, como o fechamento normal | Confirmações, pongs e relatórios não param. Quem fecha com mensagens ainda por ler manda um reset em vez do fechamento normal, e encerrar o app também. Num teste de 8 rodadas, 4 terminaram assim, e o iMac mostraria "erro de rede" depois de um **Desconectar**. Esperar o fechamento educado não resolveria o ⌘Q, em que o app sai na hora. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -72,7 +73,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 
 - **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; apps 0.5.0 da branch do #9, antes do registro por segundo.
 - **Condições:**
-  - 10 minutos (603 s) de uso com janelas de verdade, pelo Wi-Fi 5 GHz (`en0` no MacBook), encerrados com **Desconectar**.
+  - 10 minutos (603 s) de uso com janelas de verdade, encerrados com **Desconectar**.
+  - **Caminho:** o MacBook pelo Wi-Fi 5 GHz (`en0`) e o iMac ligado ao roteador pelo cabo (`en0`, 1 Gbit/s). O resumo do app não registra a interface do iMac, mas as sessões sintéticas do mesmo dia chegaram por esse cabo. **O único trecho de Wi-Fi é o do MacBook.**
   - O iMac em **"parece 2304 × 1296"**, e não no 1:1: a imagem foi redimensionada.
   - O estado do `awdl0` e do Controle Universal não ficou no resumo do app.
 - **Quadros:**
@@ -97,7 +99,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Codificação:** a tela real codifica mais rápido que os quadros sintéticos (p50 13,5 contra 18–25 ms), porque a área que muda costuma ser pequena.
   - **Mínimo negativo:** o horário de captura do ScreenCaptureKit é o do vsync do monitor virtual, que às vezes cai pouco depois de o quadro já estar pronto.
   - **Da decodificação à tela:** vão uns 37 ms no p50 (65 − 28), entre a espera do vsync, a fila da `CAMetalLayer` e a composição do macOS. É o primeiro alvo do ajuste fino da Fase 2.
-  - **Rede:** os picos do Wi-Fi mandam nos p95 (230 ms até a chegada) e nos 18% descartados.
+  - **Rede:** os picos do Wi-Fi do MacBook mandam nos p95 (230 ms até a chegada) e nos 18% descartados.
   - **No uso:** o dono notou só as travadas já esperadas.
 - **Por segundo:** este resumo é de antes do registro e não tem os segundos. As próximas sessões têm, e o `scripts/probe session-report` mostra a análise.
 
@@ -106,7 +108,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 - **Condições:**
   - `session-listen` no iMac e `session-send --seconds 30` no MacBook: quadros sintéticos 4096×2304 em 420v, HEVC a 25 Mbps.
   - O iMac desenha fora da tela.
-  - Wi-Fi 5 GHz, com o `awdl0` ativo e o processo `UniversalControl` rodando nos dois Macs.
+  - **Caminho:** o MacBook pelo Wi-Fi 5 GHz; o iMac recebeu pelo cabo ligado ao roteador ("cabo (en0)" no `session-listen`).
+  - O `awdl0` estava ativo e o processo `UniversalControl` rodava nos dois Macs.
 - **Primeira rodada,** com o receptor relatando a cada 1 s: 6 dos 31 segundos ficaram sem relatório. Daí a decisão dos 0,5 s.
 - **Segunda rodada,** com o receptor relatando a cada 0,5 s:
   - **Quadros:** 1.800 capturados, 1.797 enviados e decodificados; 3 descartados, todos no primeiro segundo, depois do keyframe.
@@ -116,8 +119,9 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
     - **p50 do segundo:** o mais frequente é 50–75 ms (52% dos segundos), com mediana de 50 ms.
     - **p95 do segundo:** o mais frequente é 50–75 ms (58%), com mediana de 73 ms.
     - **Travadas:** só 1 segundo travou, o do keyframe inicial.
-  - **Captura → chegada ao iMac:** o p50 é de 23 ms, mas o p95 de cada segundo ficou em 75–100 ms em 84% dos segundos (96% na primeira rodada). Ou seja, quase todo segundo tem um pico do Wi-Fi de uns 80 ms, como o ritmo de cerca de 2 picos por segundo medido no #2.
-- **Comparação com 29/11:** o Wi-Fi estava mais calmo que na sessão sintética daquele dia: p95 até a chegada de 85 ms, contra 224 ms.
+  - **Captura → chegada ao iMac:** o p50 é de 23 ms, mas o p95 de cada segundo ficou em 75–100 ms em 84% dos segundos (96% na primeira rodada). Ou seja, quase todo segundo tem um pico de uns 80 ms no Wi-Fi do MacBook, como o ritmo de cerca de 2 picos por segundo medido no #2.
+- **Comparação com 29/11:** o p95 até a chegada caiu de 224 ms para 85 ms. No #2, o iMac estava no Wi-Fi (`en1`); hoje ele recebe pelo cabo, e só o MacBook passa pelo Wi-Fi. Parte da diferença pode vir daí; a interface do iMac na sessão sintética de 29/11 não ficou registrada.
+- **Fim da sessão:** numa terceira rodada de 10 s, já com a correção do reset, o iMac registrou o fim sem erro. Antes da correção, a segunda rodada tinha terminado com "Connection reset by peer".
 
 ### 2026-11-29 · Caminho de vídeo da Fase 1 (#9)
 
