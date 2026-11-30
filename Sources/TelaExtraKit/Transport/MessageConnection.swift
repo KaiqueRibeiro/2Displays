@@ -5,7 +5,7 @@ public enum ConnectionEvent: Sendable {
     case ready(PathInfo)
     /// `arrivedAt` is the `MonotonicClock` time when the last byte of the message was read.
     case message(Message, arrivedAt: UInt64)
-    /// nil: this side called `cancel()`. A close by the peer is `.peerClosed`.
+    /// nil: this side called `cancel()`. A close by the peer, clean or by reset, is `.peerClosed`.
     case closed(ConnectionError?)
 }
 
@@ -22,6 +22,14 @@ public enum ConnectionError: Error, Equatable, Sendable, CustomStringConvertible
         case .peerClosed: "o outro lado fechou a conexão"
         case .timeout(let what): "sem resposta: \(what)"
         }
+    }
+
+    /// How a network error ends an open connection. A reset by the peer is the peer closing: a Mac
+    /// that closes with messages of the other side still unread (frame acks, pongs and reports
+    /// never stop) sends a reset instead of a clean close, and quitting the app does the same.
+    public static func closing(_ error: NWError) -> ConnectionError {
+        if case .posix(.ECONNRESET) = error { return .peerClosed }
+        return .network(String(describing: error))
     }
 }
 
@@ -146,7 +154,7 @@ public final class MessageConnection: @unchecked Sendable {
             handler?(.ready(info))
             receive()
         case .failed(let error):
-            finish(.network(String(describing: error)))
+            finish(.closing(error))
         case .waiting(let error):
             // No route yet (Wi-Fi off, peer not listening): give up instead of waiting forever.
             connection.cancel()
@@ -178,7 +186,8 @@ public final class MessageConnection: @unchecked Sendable {
                 }
             }
             if let error {
-                finish(.network(String(describing: error)))
+                // A reset may cut a message in half: that is the peer leaving, not a truncation.
+                finish(.closing(error))
                 connection.cancel()
                 return
             }

@@ -112,4 +112,40 @@ struct ReceiverServiceLoopbackTests {
         // The refused sender never got the screen, so it never ended a session in the app.
         #expect(events.ended.allSatisfy { $0.greeted })
     }
+
+    /// Frames for longer than any round below: the session is always cut in the middle of the video.
+    func longCapture() -> SyntheticCaptureSource {
+        SyntheticCaptureSource(width: 1280, height: 720, input: .yuv420v, frames: 600)
+    }
+
+    @Test("Ending from the MacBook in the middle of the video is a normal end for the iMac, every time")
+    func senderEndsMidStream() async throws {
+        let events = AppEvents()
+        let (service, port) = try await startService(events)
+        defer { service.stop() }
+        for round in 1...8 {
+            let sender = try sender(port: port)
+            _ = try await sender.start(source: longCapture())
+            try await Task.sleep(for: .milliseconds(150 + 50 * round))
+            await sender.stop(reason: "fim do teste")
+            #expect(await eventually { events.ended.count == round }, "rodada \(round): o app não soube do fim")
+            // The app shows "Conexão encerrada pelo MacBook." only when there is no error.
+            #expect(events.ended.last?.error == nil, "rodada \(round): o iMac viu “\(events.ended.last?.error ?? "")”")
+        }
+    }
+
+    @Test("The iMac closing in the middle of the video is the receiver closing for the MacBook, every time")
+    func receiverEndsMidStream() async throws {
+        for round in 1...5 {
+            let events = AppEvents()
+            let (service, port) = try await startService(events)
+            let sender = try sender(port: port)
+            let log = VideoSessionLoopbackTests.SenderLog()
+            _ = try await sender.start(source: longCapture(), onEnd: { log.ended($0) })
+            try await Task.sleep(for: .milliseconds(150 + 50 * round))
+            service.stop()
+            #expect(await eventually { log.summary != nil }, "rodada \(round): a sessão do MacBook não terminou")
+            #expect(log.summary?.endReason == ConnectionError.peerClosed.description, "rodada \(round): o MacBook viu “\(log.summary?.endReason ?? "")”")
+        }
+    }
 }
