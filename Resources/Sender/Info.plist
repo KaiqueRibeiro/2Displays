@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Modelo: o scripts/empacotar troca __VERSION__ e __BUILD__ pela versão de Sources/TelaExtraKit/Version.swift. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>local.telaextra.sender</string>
+	<key>CFBundleName</key>
+	<string>TelaExtra</string>
+	<key>CFBundleDisplayName</key>
+	<string>TelaExtra</string>
+	<key>CFBundleExecutable</key>
+	<string>TelaExtra</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>pt-BR</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>O TelaExtra usa a rede local para encontrar o iMac e enviar a ele a imagem do monitor virtual.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_telaextra._tcp</string>
+	</array>
+</dict>
+</plist>

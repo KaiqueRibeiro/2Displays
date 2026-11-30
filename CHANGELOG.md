@@ -4,6 +4,29 @@ Todas as mudanças relevantes do TelaExtra ficam aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.4.0] · Alpha · 2026-11-29
+
+Começo da Fase 1.
+
+### Adicionado
+- Os apps (#8):
+  - **`TelaExtra.app`** (emissor, MacBook, arm64): janela com a versão, para receber o monitor virtual e o vídeo no #9;
+  - **`TelaExtra Receptor.app`** (iMac, x86_64): tela cheia preta com "Aguardando conexão do MacBook…". Esc sai da tela cheia, e ⌘Q encerra.
+- Modelos de `Info.plist` em `Resources/`:
+  - identificadores `local.telaextra.sender` e `local.telaextra.receiver`;
+  - macOS 26 no mínimo;
+  - Rede Local e Bonjour (`_telaextra._tcp`), com os textos em pt-BR.
+- `scripts/empacotar`:
+  - monta os apps em release e assina com "TelaExtra Dev";
+  - confere a assinatura, a arquitetura e a falta de entitlements;
+  - instala no MacBook e no iMac, e roda o autoteste nos dois.
+  - O `--check` faz o mesmo com assinatura ad hoc e não instala nada.
+- `--self-test` nos apps: cada um confere o próprio `Info.plist` e sai. Dentro dos testes, os apps não abrem janela.
+- A versão fica num lugar só (`TelaExtra.version`), usada pela sonda e pelos apps.
+
+### Corrigido
+- Um aviso de concorrência no `StreamReceiver` (#3), que só aparecia no build de release.
+
 ## [0.3.0] · PoC · 2026-11-29
 
 Fim da Fase 0.

@@ -23,6 +23,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-28 | O receptor escuta e se anuncia no Bonjour (`_telaextra._tcp`); o emissor procura e conecta | Casa com o "receptor aguardando conexão" da Fase 3. |
 | 2026-11-28 | Pareamento (código de 6 dígitos) e TLS-PSK já na Fase 1 | Sem isso, qualquer aparelho da rede poderia se anunciar como receptor e receber a tela. Na Fase 4, o iMac controlaria o MacBook. |
 | 2026-11-28 | O receptor decodifica todos os quadros e exibe o mais recente. O descarte acontece no emissor, antes do codificador. | O stream só com P-frames depende do quadro anterior: descartar no receptor corromperia a imagem até o próximo keyframe. |
+| 2026-11-29 | Apps assinados com "TelaExtra Dev" (raiz autoassinada, 10 anos), sem entitlements e sem runtime endurecido | O macOS lembra a Gravação de Tela e a Rede Local pela identidade do app. A validade longa evita trocar de identidade, e com ela as permissões, a cada ano. O TelaExtra não pede nada que precise de entitlement (sem sandbox). |
+| 2026-11-29 | A versão fica só em `TelaExtra.version`; os `Info.plist` são modelos com `__VERSION__` | Um lugar só. O `scripts/empacotar` preenche os modelos, e um teste de unidade confere que nenhum modelo tem a versão escrita à mão. |
 | 2026-11-29 | Fase 1 com HEVC Main pelo codificador comum (`ave.hevc`), uma faixa de 4096×2304 (nível 6.0), 25 Mbps iniciais | Medido no #3: é o único que sustenta 60 fps no M2, com 17 ms de codificação. O iMac decodifica o nível 6.0 por hardware em 4 ms. O `rtvc` de baixa latência fica em 42–49 fps. |
 | 2026-11-29 | Os quadros vão ao codificador a 60 Hz sem esperar a saída do anterior | Esperando cada quadro, a vazão fica presa à latência: 34–40 fps. Sem esperar, o `ave.hevc` sustenta 60 fps com até 5 quadros dentro dele. |
 | 2026-11-29 | O arquivo de stream (`.tlxv`) é a mesma sequência de mensagens `videoFrame` do fio | O mesmo leitor serve aos arquivos do `decode` e ao vivo. Os arquivos ficam em `~/Library/Caches/TelaExtra/probe/` e nunca entram no Git (`.gitignore` e teste de higiene). |
@@ -205,6 +207,12 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 - **Testes que abrem processos:** a suíte precisa de `.serialized`, e o `ProcessRunner` fecha no pai a ponta de escrita dos pipes.
   - **O que aconteceu:** com testes em paralelo, um filho herdava a ponta de escrita do pipe de outro teste, a leitura nunca recebia o fim de arquivo e o `swift test` travou (2026-11-28).
   - **Proteção:** a espera tem prazo e gera erro, em vez de travar.
+- **O iCloud tirou do disco arquivos do `.git` (2026-11-29):**
+  - **Causa:** com o disco 94% cheio, o "Otimizar armazenamento" deixou só na nuvem cerca de 180 objetos do `.git`.
+  - **Efeito:** o git lê os objetos com `mmap`, que falha em arquivo que só está na nuvem ("mmap failed: Operation canceled"). O `gh pr merge 7` entrou no GitHub, mas a atualização da `main` local parou no meio e deixou o `AGENTS.md` com 0 bytes.
+  - **Correção:** o dono liberou espaço (56 GB livres) e marcou a pasta como **Manter Baixado**. A `main` foi atualizada, e o `git fsck --full` passou limpo.
+  - **Para conferir:** `find .git -type f -flags +dataless` precisa voltar vazio. Para baixar um arquivo que está só na nuvem, basta lê-lo (`read()`); o `brctl download` não teve efeito.
+- **Sem Rosetta no MacBook:** binários x86_64 (o receptor) não rodam aqui. Os testes conferem o pacote, a assinatura e o `Info.plist` do receptor, e o autoteste dele roda no iMac.
 - **`Process.waitUntilExit()` em teste `async`:** trava.
   - **Causa:** ele espera um aviso no run loop da thread que lançou o processo, e depois de um `await` o código está em outra thread.
   - **O que aconteceu:** travou o `verificar --e2e` em 2026-11-29.

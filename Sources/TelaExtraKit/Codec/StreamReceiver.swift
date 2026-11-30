@@ -69,12 +69,14 @@ public final class StreamReceiver: @unchecked Sendable {
             case .message:
                 break
             case .closed(let error):
-                var summary = self.summary
-                summary.error = error
+                var ended = summary
+                ended.error = error
+                let closing = ended
                 // After the frames still waiting to be decoded.
                 decodeQueue.async {
-                    summary.report = self.lastReport
-                    onEnd(summary)
+                    var final = closing
+                    final.report = self.lastReport
+                    onEnd(final)
                 }
             }
         }

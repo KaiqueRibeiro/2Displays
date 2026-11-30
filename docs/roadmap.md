@@ -11,11 +11,11 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 
 ## Fase 1 · Primeira versão, só vídeo (Alpha)
 
-- [ ] Monitor virtual → captura (ScreenCaptureKit) → HEVC → TCP → decodificação → tela cheia 1:1 no iMac.
+- [x] **0.4.0** · Apps montados e assinados com o certificado "TelaExtra Dev" (#8).
+- [ ] **0.5.0** · Monitor virtual → captura (ScreenCaptureKit) → HEVC → TCP → decodificação → tela cheia 1:1 no iMac (#9).
   - Ponto de partida (#3): HEVC pelo `ave.hevc`, uma faixa de 4096×2304, 25 Mbps, saída NV12 no receptor.
-- [ ] Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada.
-- [ ] Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho.
-- [ ] Apps montados e assinados com o certificado "TelaExtra Dev".
+- [ ] **0.6.0** · Pareamento com código de 6 dígitos e TLS com chave pré-compartilhada (#10).
+- [ ] **0.7.0** · Overlay de estatísticas (fps, bitrate, tempos de codificação e decodificação, atraso ponta a ponta) com atalho (#11).
 
 ## Fase 2 · Qualidade "quase HDMI" (Beta)
 

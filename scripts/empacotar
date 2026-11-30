@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Monta, assina e instala os apps do TelaExtra.
+#
+# Uso: scripts/empacotar              → build release, assina com "TelaExtra Dev", instala o emissor em
+#                                       ~/Applications e o receptor no ~/Applications do iMac (por ssh imac)
+#      scripts/empacotar --sem-imac   → o mesmo, sem enviar o receptor ao iMac
+#      scripts/empacotar --check --saida <pasta>
+#                                     → usa os builds de debug do verificar, assina ad hoc (sem o Keychain)
+#                                       e só confere; nada é instalado (é o que os testes rodam)
+#
+# Na primeira assinatura com "TelaExtra Dev", o macOS pergunta se o codesign pode usar a chave:
+# responda "Sempre Permitir".
+set -uo pipefail
+source "$(dirname "$0")/comum.sh"
+
+check=0
+sem_imac=0
+saida=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --check) check=1 ;;
+    --sem-imac) sem_imac=1 ;;
+    --saida) shift; saida="${1:-}" ;;
+    *) echo "Opção desconhecida: $1 (use --check, --saida <pasta> ou --sem-imac)"; exit 2 ;;
+  esac
+  shift
+done
+
+# Dentro dos testes: nada de certificado real, nada instalado.
+if [[ "${TELAEXTRA_TEST:-}" == "1" && "$check" != 1 ]]; then
+  echo "Recusado: dentro dos testes só o --check (assinatura ad hoc, nada instalado)."
+  exit 4
+fi
+
+versao="$(sed -n 's/.*static let version = "\([0-9.]*\)".*/\1/p' "$raiz/Sources/TelaExtraKit/Version.swift")"
+[[ -n "$versao" ]] || { echo "Versão não encontrada em Sources/TelaExtraKit/Version.swift"; exit 1; }
+numero="$(git -C "$raiz" rev-list --count HEAD 2>/dev/null || echo 1)"
+
+if [[ "$check" == 1 ]]; then
+  identidade="-"
+  [[ -n "$saida" ]] || { echo "--check precisa de --saida <pasta>"; exit 2; }
+  emissor_bin="$produtos_arm64/TelaExtraSender"
+  receptor_bin="$produtos_x86_64/TelaExtraReceiver"
+  for bin in "$emissor_bin" "$receptor_bin"; do
+    [[ -x "$bin" ]] || { echo "Falta $bin: rode scripts/verificar antes."; exit 1; }
+  done
+else
+  identidade="TelaExtra Dev"
+  saida="${saida:-$cache/apps}"
+  log="$(mktemp -t telaextra-empacotar)"
+  compilar() {
+    swift build --package-path "$raiz" -c release "$@" > "$log" 2>&1 || { cat "$log"; echo "O build falhou (log acima)."; rm -f "$log"; exit 1; }
+  }
+  echo "Compilando o emissor (arm64, release)…"
+  compilar --scratch-path "$cache/release-arm64" --product TelaExtraSender
+  emissor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-arm64" --show-bin-path)/TelaExtraSender"
+  echo "Compilando o receptor (x86_64, release)…"
+  compilar --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --product TelaExtraReceiver
+  receptor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --show-bin-path)/TelaExtraReceiver"
+  rm -f "$log"
+fi
+mkdir -p "$saida"
+
+# montar <nome do .app> <binário> <executável> <Info.plist modelo> <arquitetura>
+montar() {
+  local app="$saida/$1"
+  rm -rf "$app"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  cp "$2" "$app/Contents/MacOS/$3"
+  sed -e "s#<string>__VERSION__</string>#<string>$versao</string>#" \
+      -e "s#<string>__BUILD__</string>#<string>$numero</string>#" "$4" > "$app/Contents/Info.plist"
+  printf 'APPL????' > "$app/Contents/PkgInfo"
+  plutil -lint -s "$app/Contents/Info.plist" || { echo "Info.plist inválido em $1"; return 1; }
+  codesign --force --sign "$identidade" --timestamp=none "$app" || { echo "A assinatura de $1 falhou."; return 1; }
+  codesign --verify --strict "$app" || { echo "A assinatura de $1 não confere."; return 1; }
+  local archs
+  archs="$(lipo -archs "$app/Contents/MacOS/$3")"
+  [[ "$archs" == "$5" ]] || { echo "$1 tem as arquiteturas \"$archs\", esperado \"$5\"."; return 1; }
+  # Nenhum entitlement: o TelaExtra não precisa de nenhum.
+  if codesign -d --entitlements - "$app" 2>/dev/null | grep -q "<key>"; then
+    echo "$1 tem entitlements, e não devia."
+    return 1
+  fi
+  echo "✓ $1 $versao ($numero) · $archs · assinado por ${identidade/-/assinatura ad hoc}"
+}
+
+montar "TelaExtra.app" "$emissor_bin" "TelaExtra" "$raiz/Resources/Sender/Info.plist" "arm64" || exit 1
+montar "TelaExtra Receptor.app" "$receptor_bin" "TelaExtraReceptor" "$raiz/Resources/Receiver/Info.plist" "x86_64" || exit 1
+
+if [[ "$check" == 1 ]]; then
+  echo "Conferido em $saida (nada instalado)."
+  exit 0
+fi
+
+echo ""
+echo "Instalando o emissor em ~/Applications…"
+mkdir -p "$HOME/Applications"
+rm -rf "$HOME/Applications/TelaExtra.app"
+ditto "$saida/TelaExtra.app" "$HOME/Applications/TelaExtra.app"
+"$HOME/Applications/TelaExtra.app/Contents/MacOS/TelaExtra" --self-test > /dev/null || { echo "O autoteste do emissor falhou."; exit 3; }
+echo "✓ emissor instalado e conferido"
+
+if [[ "$sem_imac" == 1 ]]; then
+  exit 0
+fi
+echo "Instalando o receptor no iMac…"
+zip_receptor="$saida/receptor.zip"
+rm -f "$zip_receptor"
+ditto -c -k --keepParent "$saida/TelaExtra Receptor.app" "$zip_receptor"
+ssh imac mkdir -p Applications TelaExtra || { echo "Sem acesso ao iMac por SSH (ssh imac)."; exit 1; }
+scp -q "$zip_receptor" imac:TelaExtra/receptor.zip || { echo "A cópia para o iMac falhou."; exit 1; }
+ssh imac 'rm -rf "Applications/TelaExtra Receptor.app" && ditto -x -k TelaExtra/receptor.zip Applications/ && "Applications/TelaExtra Receptor.app/Contents/MacOS/TelaExtraReceptor" --self-test > /dev/null' \
+  || { echo "A instalação ou o autoteste do receptor no iMac falhou."; exit 3; }
+echo "✓ receptor instalado e conferido no iMac"
