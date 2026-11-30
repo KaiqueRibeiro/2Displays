@@ -48,6 +48,29 @@ struct LatestFrameTests {
     }
 }
 
+@Suite("One session at a time on the receiver")
+struct SessionSlotTests {
+    @Test("The first sender gets the screen; the next is refused as busy until it is released")
+    func oneAtATime() {
+        let slot = SessionSlot()
+        #expect(!slot.isTaken)
+        #expect(slot.claim() == nil, "o primeiro emissor deve ser aceito")
+        #expect(slot.isTaken)
+        #expect(slot.claim() == SessionSlot.busyReason)
+        slot.release()
+        #expect(!slot.isTaken)
+        #expect(slot.claim() == nil, "depois do fim da sessão, o próximo deve ser aceito")
+    }
+
+    @Test("While the receiver closes, every claim is refused, even with the screen free")
+    func closing() {
+        let slot = SessionSlot()
+        slot.close()
+        #expect(slot.claim() == SessionSlot.closedReason)
+        #expect(!slot.isTaken)
+    }
+}
+
 @Suite("Clock offset during a session")
 struct ClockTrackerTests {
     /// An exchange `at` ms into the session: one way takes `there`, the other `back`; the

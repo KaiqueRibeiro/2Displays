@@ -45,7 +45,7 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         public var offer: VideoOffer?
         public var sender: Hello?
         public var path: PathInfo?
-        /// Why it ended: a refusal, a violation or the network. nil: closed normally.
+        /// Why it ended: a refusal, a violation or the network. nil: closed normally, by either side.
         public var error: String?
         public var framesDecoded = 0
         public var framesDisplayed = 0
@@ -135,7 +135,8 @@ public final class VideoSessionReceiver: @unchecked Sendable {
             case .closed(let error):
                 reportTimer?.cancel()
                 reportTimer = nil
-                if let error {
+                // The sender closing its side is how a session ends normally ("Desconectar").
+                if let error, error != .peerClosed {
                     lock.withLock { if summary.error == nil { summary.error = error.description } }
                 }
                 decodeQueue.async {
