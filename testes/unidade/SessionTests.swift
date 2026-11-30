@@ -71,6 +71,53 @@ struct SessionSlotTests {
     }
 }
 
+@Suite("Connecting again after a passing failure")
+struct ConnectRetryTests {
+    final class Attempts: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func next() -> Int { lock.withLock { count += 1; return count } }
+        var value: Int { lock.withLock { count } }
+    }
+
+    @Test("A passing failure is tried again until it works")
+    func untilItWorks() async throws {
+        let attempts = Attempts()
+        let result = try await ConnectRetry.run(attempts: 4, delay: .milliseconds(1)) { _ -> String in
+            if attempts.next() < 3 { throw ConnectionError.network("handshake falhou") }
+            return "conectado"
+        }
+        #expect(result == "conectado")
+        #expect(attempts.value == 3)
+    }
+
+    @Test("It gives up after the last attempt, with the last error")
+    func givesUp() async {
+        let attempts = Attempts()
+        await #expect(throws: ConnectionError.peerClosed) {
+            try await ConnectRetry.run(attempts: 3, delay: .milliseconds(1)) { _ in
+                _ = attempts.next()
+                throw ConnectionError.peerClosed
+            }
+        }
+        #expect(attempts.value == 3)
+    }
+
+    @Test("A refusal by the receiver is an answer: never tried again")
+    func refusalStays() async {
+        let attempts = Attempts()
+        await #expect(throws: SessionError.refused(SessionSlot.busyReason)) {
+            try await ConnectRetry.run(attempts: 4, delay: .milliseconds(1)) { _ in
+                _ = attempts.next()
+                throw SessionError.refused(SessionSlot.busyReason)
+            }
+        }
+        #expect(attempts.value == 1)
+        #expect(ConnectRetry.isPassing(SessionError.timeout("x")))
+        #expect(!ConnectRetry.isPassing(SessionError.refused("x")))
+    }
+}
+
 @Suite("Clock offset during a session")
 struct ClockTrackerTests {
     /// An exchange `at` ms into the session: one way takes `there`, the other `back`; the

@@ -146,13 +146,18 @@ public final class PairingResponder: @unchecked Sendable {
     private let confirmTimeout: Double
     private let stepTimeout: Double
     private let onCode: @Sendable (_ pairingCode: String, _ sender: PairingIdentity) -> Void
+    private let beforeDone: @Sendable (PairedPeer) async -> Void
 
     /// - Parameters:
     ///   - confirmTimeout: how long the owner has to type the code on the MacBook.
     ///   - onCode: the code to show on the iMac's screen, and who asked.
+    ///   - beforeDone: runs once the key is kept and before the MacBook hears the pairing is done
+    ///     (the receiver restarts its video listener with the new key here, so the MacBook can
+    ///     connect at once).
     public init(
         connection: MessageConnection, identity: PairingIdentity, window: PairingWindow, store: PairingStore,
         confirmTimeout: Double = PairingWindow.duration, stepTimeout: Double = 15,
+        beforeDone: @escaping @Sendable (PairedPeer) async -> Void = { _ in },
         onCode: @escaping @Sendable (_ pairingCode: String, _ sender: PairingIdentity) -> Void
     ) {
         channel = PairingChannel(connection: connection)
@@ -161,6 +166,7 @@ public final class PairingResponder: @unchecked Sendable {
         self.store = store
         self.confirmTimeout = confirmTimeout
         self.stepTimeout = stepTimeout
+        self.beforeDone = beforeDone
         self.onCode = onCode
     }
 
@@ -233,6 +239,7 @@ public final class PairingResponder: @unchecked Sendable {
             } catch {
                 return refuse(.store(String(describing: error)))
             }
+            await beforeDone(peer)
             channel.sendAndClose(.done(proof: PairingCrypto.proof(pairKey: secrets.pairKey, transcriptHash: secrets.transcriptHash, step: .done)))
             return .paired(peer)
         } catch {

@@ -260,7 +260,12 @@ public final class ReceiverService: @unchecked Sendable {
             return
         }
         let callbacks = self.callbacks
-        let responder = PairingResponder(connection: connection, identity: identity, window: window, store: store) { pairingCode, sender in
+        let responder = PairingResponder(
+            connection: connection, identity: identity, window: window, store: store,
+            // The video listener comes back with the new key before the MacBook hears "done", so
+            // it can connect at once.
+            beforeDone: { [weak self] _ in await self?.restartVideoListener() }
+        ) { pairingCode, sender in
             Task { @MainActor in callbacks.pairingCode(pairingCode, sender) }
         }
         lock.withLock { responders[ObjectIdentifier(responder)] = responder }
@@ -281,9 +286,9 @@ public final class ReceiverService: @unchecked Sendable {
             if !window.canTryAgain { closePairing() }
             Task { @MainActor in callbacks.pairingEnded(.failure(error)) }
         case .paired(let peer):
+            // The video listener already restarted with the new key (before "done").
             log.notice("Paired with \(peer.name, privacy: .public)")
             closePairing()
-            await restartVideoListener()
             Task { @MainActor in callbacks.pairingEnded(.success(peer)) }
         }
     }

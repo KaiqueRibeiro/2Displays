@@ -44,6 +44,8 @@ final class SenderController {
     /// The iMac just paired with: its pairing listener takes a few seconds to leave Bonjour, and
     /// meanwhile the button must say Conectar.
     private var justPaired: String?
+    /// The iMac being paired with, to connect to it right after.
+    private var pairingName: String?
     private let log = Log.logger("sender")
 
     init(callbacks: Callbacks) {
@@ -118,6 +120,7 @@ final class SenderController {
             return
         }
         phase = .pairing
+        pairingName = target.name
         callbacks.status("Pareando com “\(target.name)”…")
         do {
             let initiator = PairingInitiator(connection: try MessageConnection.connect(to: listener.endpoint), identity: identity, store: store)
@@ -135,13 +138,16 @@ final class SenderController {
         }
     }
 
-    /// The code the owner typed. Wrong: the pairing is cancelled, and a new try shows a new code.
+    /// The code the owner typed. Right: paired, and the session starts by itself (the extended
+    /// display appears). Wrong: the pairing is cancelled, and a new try shows a new code.
     func confirmPairing(code: String) async {
         guard phase == .pairing, let initiator else { return }
+        var paired = false
         do {
             let peer = try await initiator.confirm(code: code)
             justPaired = peer.id
-            callbacks.status("Pareado com “\(peer.name)”. Agora clique Conectar.")
+            paired = true
+            callbacks.status("Pareado com “\(peer.name)”. Conectando…")
         } catch PairingError.codeMismatch {
             callbacks.status("O código não confere com o do iMac, e o pareamento foi cancelado. Clique Parear para tentar de novo: o iMac mostra um código novo.")
         } catch {
@@ -149,6 +155,11 @@ final class SenderController {
         }
         self.initiator = nil
         phase = .idle
+        if paired {
+            // The iMac's video listener is already up with the new key; a few tries in case
+            // Bonjour still points to the old one for a moment.
+            await connect(to: pairingName, attempts: 4)
+        }
     }
 
     func cancelPairing() {
@@ -163,7 +174,8 @@ final class SenderController {
 
     /// Connects to the receiver named `name`, the one the owner picked. Never to another, and
     /// only to the paired one.
-    func connect(to name: String?) async {
+    /// - Parameter attempts: more than one right after a pairing (passing failures are tried again).
+    func connect(to name: String?, attempts: Int = 1) async {
         guard phase == .idle, let identity else { return }
         guard let target = target(name) else { return }
         guard let peer = pairedKey(for: target) else {
@@ -203,18 +215,22 @@ final class SenderController {
         self.capture = capture
         do {
             let security = TransportSecurity.preSharedKey(PreSharedKey(identity: identity.id, key: peer.key))
-            let connection = try MessageConnection.connect(to: target.endpoint, security: security)
-            let session = try VideoSessionSender(configuration: .init(encoder: encoder), connection: connection, hello: .app(.sender))
-            self.session = session
-            try await session.start(
-                source: capture,
-                onSnapshot: { [weak self] snapshot in Task { @MainActor in self?.show(snapshot) } },
-                onEnd: { [weak self] summary in
-                    // Written right here, while the session ends: ⌘Q waits for `stop()`, and with it for this.
-                    let saved = SenderController.save(summary)
-                    Task { @MainActor in await self?.ended(summary, saved: saved) }
-                }
-            )
+            try await ConnectRetry.run(attempts: attempts, delay: .seconds(1)) { number in
+                if number > 1 { callbacks.status("Conectando a \(target.name)… (tentativa \(number))") }
+                let connection = try MessageConnection.connect(to: target.endpoint, security: security)
+                let session = try VideoSessionSender(configuration: .init(encoder: encoder), connection: connection, hello: .app(.sender))
+                self.session = session
+                let sessionID = ObjectIdentifier(session)
+                try await session.start(
+                    source: capture,
+                    onSnapshot: { [weak self] snapshot in Task { @MainActor in self?.show(snapshot) } },
+                    onEnd: { [weak self] summary in
+                        // Written right here, while the session ends: ⌘Q waits for `stop()`, and with it for this.
+                        let saved = SenderController.save(summary)
+                        Task { @MainActor in await self?.ended(summary, saved: saved, session: sessionID) }
+                    }
+                )
+            }
             guard phase == .connecting else { return }
             phase = .running
             callbacks.status("Conectado a \(target.name). Arraste janelas para o monitor “2Displays”; a posição dele fica em Ajustes do Sistema → Monitores.")
@@ -234,7 +250,11 @@ final class SenderController {
         await teardown()
     }
 
-    private func ended(_ summary: SessionSummary, saved: String?) async {
+    private func ended(_ summary: SessionSummary, saved: String?, session sessionID: ObjectIdentifier) async {
+        // A start that failed is handled where it was started (it may be tried again), and the end
+        // of an older attempt must not take down the session that came after it.
+        guard phase != .connecting else { return }
+        if let current = session, ObjectIdentifier(current) != sessionID { return }
         if summary.receiver?.video != nil {
             callbacks.status("Desconectado de \(receiverName ?? "?"): \(summary.endReason ?? "?")." + (saved.map { " Resumo da sessão em \($0)." } ?? ""))
         }
