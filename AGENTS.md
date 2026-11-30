@@ -53,6 +53,9 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 - **Autoteste do receptor:** o MacBook não tem o Rosetta, então o app x86_64 só roda no iMac. O `scripts/empacotar` roda o `--self-test` do receptor lá, depois de instalar.
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/2Displays/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
+  - **Com TLS:** `--tls` nos dois lados (chave pública de medição, nunca a do pareamento).
+  - **O Wi-Fi alterna entre trechos calmos e trechos com picos:** compare rodadas feitas uma logo depois da outra, e olhe os picos do ping de cada uma antes de atribuir a diferença a outra coisa.
+- **Medição do modo sem perdas:** `scripts/probe lossless-bench` no MacBook e `scripts/imac lossless-bench` no iMac (`--cell`, `--codec`, `--threads`).
 - **Medição de codec:**
   1. `scripts/probe encode`: a matriz; os streams ficam em `~/Library/Caches/2Displays/probe/streams`.
   2. `scp -q -r ~/Library/Caches/2Displays/probe/streams imac:2Displays/`.

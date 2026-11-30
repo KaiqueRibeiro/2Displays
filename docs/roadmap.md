@@ -22,13 +22,15 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 
 ## Fase 2 · Qualidade "quase HDMI" (Beta)
 
-- [ ] Modo sem perdas: os `dirtyRects` em BGRA com LZ4 sobre a textura persistente do receptor.
-- [ ] Modo automático: vídeo na rolagem, refinamento sem perdas com a tela parada.
-- [ ] Ajuste fino de bitrate e atraso, medido antes e depois.
+- [ ] **0.8.0** · Medir antes de construir (#18): compressão dos pedaços nos dois Macs, rede com TLS, o modo "parece 2560 × 1440" e a auditoria dos retângulos alterados numa sessão real.
+- [ ] **0.9.0** · Modo sem perdas: pedaços em BGRA com LZ4 sobre a textura persistente do receptor, conferido pixel a pixel na tela real (#19).
+- [ ] **0.10.0** · Mais espaço com nitidez: "parece 2560 × 1440" no monitor virtual, com o iMac pixel a pixel (#20, trazido da Fase 3; a sonda da 0.8.0 foi favorável).
+- [ ] **0.11.0** · Modo automático: vídeo no movimento, sem perdas no parado, célula por célula (#21).
+- [ ] **0.12.0** · Ajuste fino de atraso e bitrate, medido antes e depois (#22).
 
 ## Fase 3 · Uso no dia a dia (Beta → 1.0.0)
 
-- [ ] App de barra de menus: ligar e desligar, resolução, modo, bitrate, interface de rede.
+- [ ] App de barra de menus: ligar e desligar, resolução (os dois modos vêm da #20), modo, bitrate, interface de rede.
 - [ ] Receptor que inicia com o login e aguarda conexão.
 - [ ] Reconexão automática, suspensão e despertar, cabo desconectado, keyframe ao reconectar.
 

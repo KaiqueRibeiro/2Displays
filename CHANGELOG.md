@@ -4,6 +4,26 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.8.0] · Beta · 2026-11-30
+
+Primeira versão da Fase 2 (qualidade "quase HDMI"): mede antes de construir o modo sem perdas. Nada muda no que o iMac mostra.
+
+### Adicionado
+- **O emissor registra o que muda na tela** (#18), em cada segundo do resumo da sessão. São só números, nenhum pixel:
+  - os retângulos alterados que o ScreenCaptureKit informa;
+  - as células de 64 px que eles cobrem;
+  - uma auditoria: a cada 10 quadros, dois quadros seguidos são comparados byte a byte. Ela mostra se os retângulos esquecem mudanças, se estão em pontos ou em pixels, e se a tela parada repete os bytes.
+- **`session-report`:** mostra essas mudanças e quantos MB/s o modo sem perdas teria de mandar antes de comprimir.
+- **Sonda `lossless-bench`:** mede, no Mac em que roda:
+  - a compressão de pedaços de 64, 128 e 256 px (LZ4 e LZFSE) com todos os núcleos;
+  - a volta, conferida byte a byte;
+  - o envio à GPU;
+  - a conversão BGRA → 420v;
+  - a leitura de uma superfície BGRA.
+- **`net-listen` e `net-run --tls`:** a mesma medição de rede sobre TLS 1.2, com uma chave pública de medição. Ela não protege nada e os apps nunca a usam; um teste de segurança confere isso.
+- **Monitor virtual:** a variante C da sonda (`display --variant c`), "parece 2560 × 1440" sobre 5120×2880 pixels.
+- **Compressão dos pedaços (`TileCompression`):** fica no módulo comum, para o modo sem perdas (#19). Ela confere o tamanho exato na volta e recusa o pedaço que descomprime em mais ou em menos.
+
 ## [0.7.0] · Alpha · 2026-11-30
 
 ### Adicionado

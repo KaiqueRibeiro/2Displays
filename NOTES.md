@@ -60,6 +60,11 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O painel fica abaixo da barra de menus do MacBook, que está no vídeo: 40 pontos do monitor virtual, na escala em que o iMac mostra o vídeo, e mais 20 de margem (60 pontos em "parece 2048 × 1152", 70 em "parece 2560 × 1440") | Pedido do dono na rodada 1: no canto, o painel escondia a barra de menus. A barra tem 24 pontos numa tela sem entalhe e 37 nas com entalhe; os 40 cobrem as duas. Em outro modo do iMac, a barra aparece maior ou menor, e o painel acompanha. |
 | 2026-11-30 | Um "Broken pipe" (`EPIPE`) ao fechar também é o outro lado fechando, como o reset | É o mesmo fechamento visto por uma escrita: o iMac ainda mandava uma confirmação ou um relatório quando o fechamento do MacBook chegou. Nos testes de 8 rodadas de **Desconectar**, apareceu 2 vezes em 7 execuções no dia do #11, e o iMac mostraria "erro de rede" depois de um **Desconectar** comum. Uma rede que cai dá tempo esgotado ou rede inalcançável, nunca `EPIPE`. |
 | 2026-11-30 | O fundo do painel tem 85% de opacidade | Na prévia fora da tela (`overlay-preview`), com 62% o código colorido de baixo atravessava a caixa e atrapalhava a leitura dos números. |
+| 2026-11-30 | Fase 2 em cinco versões, na ordem: medir (0.8.0, #18), sem perdas (0.9.0, #19), mais espaço com nitidez (0.10.0, #20, só com a sonda favorável), automático (0.11.0, #21), ajuste fino (0.12.0, #22) | Os riscos primeiro, como na Fase 0. O dono trouxe o item de resolução da Fase 3 para cá. Com o iMac em "parece 2560 × 1440", a imagem é ampliada e reduzida, e esse borrão é do tamanho do que o modo sem perdas tira. |
+| 2026-11-30 | O emissor não confia só nos retângulos alterados do ScreenCaptureKit. O modo sem perdas (#19) guarda o que o iMac tem e manda o que difere | A Apple não documenta se os retângulos vêm em pontos ou pixels, a que quadro se referem, nem se incluem o cursor. A auditoria da 0.8.0 mede isso no uso real: compara um par de quadros seguidos a cada 10, byte a byte, em células de 64 px. |
+| 2026-11-30 | Pedaços sem perdas: LZ4 bruto (`COMPRESSION_LZ4_RAW`), cada pedaço comprimido sozinho, com cor sólida em 4 bytes e o pedaço bruto quando não comprime. O tamanho do pedaço sai da sessão auditada | Medido na 0.8.0: no código sintético, o LZ4 dá 13–16× e comprime um quadro 4K em 4,5–10 ms no M2. O LZFSE dá 17–33×, mas leva 2 a 4 vezes mais. Com o Wi-Fi calmo sobram ~820 Mbit/s, então banda não é o limite; o tempo é. |
+| 2026-11-30 | Na volta, cada pedaço tem uma folga própria depois dele, e cada thread tem o seu buffer de trabalho do Compression | Medido na 0.8.0: o decodificador escreve no byte extra da conferência de tamanho. Com os pedaços colados, esse byte era o primeiro do vizinho, escrito por outra thread, e a ida e volta saiu errada. Sem buffer de trabalho, o Compression aloca e zera um a cada pedaço (~200 MB/s). |
+| 2026-11-30 | A sonda de rede ganhou `--tls` com uma chave fixa e pública, derivada de um texto: não protege nada, e um teste de segurança garante que os apps nunca a usam | Os dois lados da medição, em dois Macs, precisam da mesma chave. Uma chave aleatória teria de ser impressa ou passada na linha de comando. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -80,8 +85,40 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
    - **Medido em 2026-11-29 (#2):** mesmo com o Controle Universal desligado, os picos de 200–400 ms vêm cerca de 2 vezes por segundo, e o `awdl0` continua ativo nos dois Macs.
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
+   - **Com o iMac no cabo (2026-11-30, #18):** o Wi-Fi do MacBook alterna entre trechos calmos (ping p50 2,6 ms, sem picos, ~820 Mbit/s) e trechos com picos (p95 218 ms, ~176 Mbit/s), com o `awdl0` ativo nos dois.
 
 ## Números medidos
+
+### 2026-11-30 · Medições para o modo sem perdas (#18)
+
+- **Versões:** sonda da branch do #18 (build de debug; a compressão é a do sistema), MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0.
+- **`lossless-bench`**: quadro sintético de código 4096×2304 (37,7 MB em BGRA), 8 threads, p50 de 5 repetições. Em 64 px, 668 dos 2304 pedaços são de cor sólida.
+
+  | Mac | Codec | Pedaço | Taxa | Comprimir | Voltar | Enviar à GPU |
+  |---|---|---|---|---|---|---|
+  | M2 | LZ4 | 64 / 128 / 256 | 12,8 / 14,5 / 15,7× | 10,5 / 7,7 / 4,5 ms | 1,2 / 1,2 / 1,1 ms | 11,0 / 6,0 / 1,6 ms |
+  | M2 | LZFSE | 64 / 128 / 256 | 17,3 / 21,7 / 33,1× | 30,5 / 21,4 / 18,7 ms | 3,5 / 1,7 / 1,3 ms | 6,9 / 4,1 / 2,1 ms |
+  | iMac | LZ4 | 64 / 128 / 256 | 12,6 / 14,4 / 15,5× | 16,0 / 10,0 / 7,7 ms | 3,7 / 5,2 / 4,2 ms | 26,4 / 10,1 / 7,5 ms |
+  | iMac | LZFSE | 64 / 128 / 256 | 17,3 / 21,7 / 33,0× | 58,7 / 44,1 / 35,2 ms | 6,6 / 4,6 / 4,3 ms | 26,4 / 14,3 / 8,4 ms |
+
+  - **Ruído aleatório** (o pior caso): o LZ4 não comprime (todo pedaço vai bruto); o LZFSE dá 1,2×, porque o alfa é constante.
+  - **Um pedaço de 64 px para a GPU:** 0,1 ms nos dois Macs.
+  - **BGRA → 420v do quadro inteiro:** p50 3,6 ms e p95 5,9 ms no M2. No iMac, p50 2,3 ms e p95 23,5 ms.
+  - **Ler o quadro BGRA pela CPU:** 1,3 ms no M2 e 4,1 ms no iMac.
+  - **No iMac, o envio à GPU pesa mais com pedaços pequenos:** 2304 cópias levam 26 ms, e 144 levam 7,5 ms.
+- **Rede, MacBook (Wi-Fi `en0`) até o iMac (cabo), sem TLS e com TLS** (`net-run --tls`):
+  - **Com o Wi-Fi calmo:**
+    - **Vazão:** 823 Mbit/s sem TLS e 819 Mbit/s com TLS.
+    - **Ping:** p50 de 2,6 ms, sem nenhum pico acima de 20 ms em 10 s.
+    - **Vídeo simulado a 100 Mbit/s:** atraso de ida de 4,1 ms no p50.
+  - **Num trecho com picos:** em outra rodada com TLS, minutos antes, a vazão caiu para 176 Mbit/s, e o ping teve p95 de 218 ms (27 picos em 10 s). O vídeo simulado a 100 Mbit/s teve p50 de 57 ms. Os picos são do Wi-Fi, não do TLS.
+  - **TLS no loopback do iMac:** 2957 Mbit/s, com a mesma CPU cifrando e decifrando. O TLS não é o gargalo.
+  - **Estado dos dois Macs:** `awdl0` ativo e o processo do Controle Universal rodando, nas duas rodadas.
+- **Monitor virtual "parece 2560 × 1440"** (`display --check --variant c`): o macOS aceitou o modo.
+  - 2560×1440 pontos sobre 5120×2880 pixels, HiDPI ativo, escala 2 no AppKit, sRGB.
+  - O "parece 2048 × 1152" também aparece na lista.
+  - **Remoção:** com a tela do MacBook dormindo, o monitor levou menos de 1 minuto para sumir depois de encerrado, e não os 5 s que a sonda espera. Veja "Problemas conhecidos".
+  - **Conclusão:** a resolução (#20) é viável.
 
 ### 2026-11-30 · Rodada 1 da 0.7.0, com o painel de estatísticas (#11)
 
@@ -436,6 +473,10 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Por quê:** os apps são assinados com o "TelaExtra Dev", sem equipe da Apple, e o acesso ao item fica preso à build que o gravou.
   - **No uso diário:** sem builds novas, não pergunta.
 - **O pareamento não protege o iMac de outro aparelho durante a janela (#10):** quem estiver na rede enquanto a janela está aberta pode parear com o iMac e mostrar imagens nele, mas não pode ver a tela do MacBook. A janela é curta (2 minutos), aceita um pareamento só, e o iMac mostra com qual MacBook ficou pareado.
+- **O monitor virtual demora a sumir com a tela do MacBook dormindo (2026-11-30, #18):**
+  - **O que aconteceu:** a sonda `display --check --variant c` encerrou o monitor, mas ele continuou em Ajustes → Monitores por menos de 1 minuto, sem nenhum processo do 2Displays rodando. Depois sumiu sozinho. A sonda espera só 5 s e acusou a falha.
+  - **Diferença das outras vezes:** a tela do MacBook estava dormindo ("Display Asleep" no `system_profiler`).
+  - **Para o app:** no **Desconectar** com a tela acesa, o monitor some na hora, como medido no #1.
 - **Permissões do macOS no primeiro uso:**
   - **No MacBook:** a Gravação de Tela, e o app precisa ser aberto de novo depois de recebê-la.
   - **Nos dois Macs:** a Rede Local.
