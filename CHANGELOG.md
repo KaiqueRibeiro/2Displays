@@ -15,7 +15,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
     - alguém no meio tem uma chance em um milhão por tentativa;
     - a chave de 256 bits nunca vem do código.
   - **Limites:** um pareamento por janela, até 3 tentativas, e um par por Mac. Parear de novo substitui o anterior.
-  - **Onde fica a chave:** no Keychain de cada Mac, sem sincronizar com o iCloud. Ela nunca vai para log, mensagem ou resumo.
+  - **Onde fica a chave:** no Keychain de cada Mac, sem sincronizar com o iCloud, e é lida uma vez por abertura do app. Ela nunca vai para log, mensagem ou resumo.
+  - **Pedido do Keychain:** depois de cada atualização dos apps, o macOS pede a senha das chaves uma vez por Mac. Com "Permitir Sempre", não pergunta mais até a atualização seguinte.
 - **Sessão cifrada:**
   - toda sessão usa TLS 1.2 com a chave do pareamento e a suíte `ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256`, que soma uma troca nova por sessão (sigilo futuro);
   - um MacBook sem a chave não passa do handshake.
