@@ -51,7 +51,8 @@ final class SenderController {
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
         do {
-            let store = try KeychainPairingStore()
+            // Read once per launch: each Keychain read can make macOS ask for the password.
+            let store = CachingPairingStore(try KeychainPairingStore())
             identity = PairingIdentity(id: try store.deviceID(), name: Host.current().localizedName ?? "MacBook")
             self.store = store
         } catch {

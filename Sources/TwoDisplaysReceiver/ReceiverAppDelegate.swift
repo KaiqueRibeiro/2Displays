@@ -65,7 +65,8 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
     private func startService() {
         let store: PairingStore
         do {
-            store = try KeychainPairingStore()
+            // Read once per launch: each Keychain read can make macOS ask for the password.
+            store = CachingPairingStore(try KeychainPairingStore())
         } catch {
             root?.showWaiting(status: "Não foi possível abrir o Keychain: \(error).")
             return

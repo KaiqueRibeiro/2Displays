@@ -141,6 +141,72 @@ struct PairingCryptoTests {
     }
 }
 
+@Suite("The pairing store is read once per launch")
+struct CachingPairingStoreTests {
+    /// Counts the reads, like each Keychain read that could make macOS ask.
+    final class CountingStore: PairingStore, @unchecked Sendable {
+        private let lock = NSLock()
+        private var peer: PairedPeer?
+        private var failNext = false
+        private(set) var idReads = 0
+        private(set) var peerReads = 0
+        private(set) var writes = 0
+
+        init(peer: PairedPeer? = nil) { self.peer = peer }
+
+        func failOnce() { lock.withLock { failNext = true } }
+        func deviceID() throws -> String { lock.withLock { idReads += 1; return "MacBook-ficticio" } }
+        func pairedPeer() throws -> PairedPeer? {
+            try lock.withLock {
+                peerReads += 1
+                if failNext {
+                    failNext = false
+                    throw PairingStoreError.keychain(operation: "a leitura", status: -25293)
+                }
+                return peer
+            }
+        }
+        func save(_ peer: PairedPeer) throws { lock.withLock { writes += 1; self.peer = peer } }
+    }
+
+    static let peer = PairedPeer(id: "iMac-ficticio", name: "iMac fictício", key: Data(repeating: 7, count: 32))
+
+    @Test("Many refreshes of the window, one read underneath; no pairing is remembered too")
+    func readsOnce() throws {
+        for kept in [Self.peer, nil] as [PairedPeer?] {
+            let base = CountingStore(peer: kept)
+            let store = CachingPairingStore(base)
+            for _ in 0..<20 {
+                #expect(try store.pairedPeer() == kept)
+                #expect(try store.deviceID() == "MacBook-ficticio")
+            }
+            #expect(base.peerReads == 1)
+            #expect(base.idReads == 1)
+        }
+    }
+
+    @Test("A new pairing goes through and is answered without reading again")
+    func savesThrough() throws {
+        let base = CountingStore()
+        let store = CachingPairingStore(base)
+        #expect(try store.pairedPeer() == nil)
+        try store.save(Self.peer)
+        #expect(try store.pairedPeer() == Self.peer)
+        #expect(base.writes == 1)
+        #expect(base.peerReads == 1)
+    }
+
+    @Test("A failed read is not kept: the next call tries again")
+    func errorsNotKept() throws {
+        let base = CountingStore(peer: Self.peer)
+        base.failOnce()
+        let store = CachingPairingStore(base)
+        #expect(throws: PairingStoreError.self) { try store.pairedPeer() }
+        #expect(try store.pairedPeer() == Self.peer)
+        #expect(base.peerReads == 2)
+    }
+}
+
 @Suite("Pairing window on the iMac")
 struct PairingWindowTests {
     final class Clock: @unchecked Sendable {

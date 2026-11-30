@@ -44,6 +44,49 @@ public protocol PairingStore: AnyObject, Sendable {
     func save(_ peer: PairedPeer) throws
 }
 
+/// Reads the store it wraps once and then answers from memory; writes go through.
+///
+/// Each Keychain read of an item written by another build of the app makes macOS ask for the
+/// login password (the apps are signed with a certificate of their own, without an Apple team).
+/// Reading on every refresh of the window asked over and over; now it is once per launch at most.
+public final class CachingPairingStore: PairingStore, @unchecked Sendable {
+    private let base: PairingStore
+    private let lock = NSLock()
+    private var cachedID: String?
+    /// nil: not read yet; .some(nil): read, and no pairing.
+    private var cachedPeer: PairedPeer??
+
+    public init(_ base: PairingStore) {
+        self.base = base
+    }
+
+    public func deviceID() throws -> String {
+        try lock.withLock {
+            if let cachedID { return cachedID }
+            let id = try base.deviceID()
+            cachedID = id
+            return id
+        }
+    }
+
+    public func pairedPeer() throws -> PairedPeer? {
+        try lock.withLock {
+            if let cachedPeer { return cachedPeer }
+            // An error is not kept: the next call tries again.
+            let peer = try base.pairedPeer()
+            cachedPeer = .some(peer)
+            return peer
+        }
+    }
+
+    public func save(_ peer: PairedPeer) throws {
+        try lock.withLock {
+            try base.save(peer)
+            cachedPeer = .some(peer)
+        }
+    }
+}
+
 /// The store of the tests: in memory, never the real Keychain.
 public final class MemoryPairingStore: PairingStore, @unchecked Sendable {
     private let lock = NSLock()
@@ -60,15 +103,18 @@ public final class MemoryPairingStore: PairingStore, @unchecked Sendable {
     public func save(_ peer: PairedPeer) throws { lock.withLock { self.peer = peer } }
 }
 
-/// The apps' store: the login Keychain of each Mac, never synced to iCloud.
+/// The apps' store: the key in the login Keychain of each Mac, never synced to iCloud; this Mac's
+/// identifier (not a secret) in the app's preferences.
 ///
-/// - `local.2displays.device`: this Mac's identifier.
-/// - `local.2displays.pairing`: the key, with the peer's identifier and name in the item's
-///   attributes (not secret). Only the app that wrote it reads it without asking.
+/// - `local.2displays.pairing-key`: the key, with the peer's identifier and name in the item's
+///   attributes (not secret). The build that wrote it reads it without asking; another build makes
+///   macOS ask once ("Permitir Sempre"). The apps wrap it in `CachingPairingStore`.
+/// - The items of the first 0.6.0 builds (`local.2displays.pairing`, `local.2displays.device`) are
+///   never read again, so they never ask: the owner pairs once more.
 public final class KeychainPairingStore: PairingStore, @unchecked Sendable {
-    static let deviceService = "local.2displays.device"
-    static let pairingService = "local.2displays.pairing"
+    static let pairingService = "local.2displays.pairing-key"
     static let account = "2displays"
+    static let deviceIDDefault = "deviceID"
 
     private struct PeerInfo: Codable {
         var id: String
@@ -82,13 +128,14 @@ public final class KeychainPairingStore: PairingStore, @unchecked Sendable {
         try TestEnvironment.refuseInTests("o Keychain real")
     }
 
+    /// In the app's preferences, not in the Keychain: it is not a secret, and a Keychain item more
+    /// would be one more question from macOS after each new build.
     public func deviceID() throws -> String {
-        try lock.withLock {
-            if let data = try read(service: Self.deviceService)?.data, let id = String(data: data, encoding: .utf8), !id.isEmpty {
-                return id
-            }
+        lock.withLock {
+            let defaults = UserDefaults.standard
+            if let id = defaults.string(forKey: Self.deviceIDDefault), !id.isEmpty { return id }
             let id = UUID().uuidString
-            try write(service: Self.deviceService, label: "2Displays: identificador deste Mac", generic: nil, data: Data(id.utf8))
+            defaults.set(id, forKey: Self.deviceIDDefault)
             return id
         }
     }
