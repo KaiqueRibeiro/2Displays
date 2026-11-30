@@ -6,10 +6,15 @@ import TwoDisplaysSenderCore
 /// What the sender app does: lists the receivers on Bonjour and, when the owner picks one by name
 /// and connects, creates the virtual display, captures it and streams it. Disconnecting (or the
 /// session ending) stops the capture, removes the virtual display and saves the session summary.
+///
+/// Sessions go only to the paired iMac, over TLS with the pairing key (#10). Pairing: the owner
+/// opens it on the iMac (P), clicks Parear here and types the code the iMac shows.
 @MainActor
 final class SenderController {
     enum Phase {
         case idle
+        /// Waiting for the owner to type the code shown on the iMac.
+        case pairing
         case connecting
         case running
         case stopping
@@ -33,15 +38,25 @@ final class SenderController {
     private var capture: ScreenCaptureSource?
     private var session: VideoSessionSender?
     private var receiverName: String?
+    private var store: PairingStore?
+    private var identity: PairingIdentity?
+    private var initiator: PairingInitiator?
     private let log = Log.logger("sender")
 
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
+        do {
+            let store = try KeychainPairingStore()
+            identity = PairingIdentity(id: try store.deviceID(), name: Host.current().localizedName ?? "MacBook")
+            self.store = store
+        } catch {
+            callbacks.status("Não foi possível abrir o Keychain: \(error).")
+        }
     }
 
     func startWatching() {
         do {
-            let watcher = try ServiceWatcher(role: TransportPolicy.receiverRole)
+            let watcher = try ServiceWatcher(roles: [TransportPolicy.receiverRole, TransportPolicy.pairingRole])
             watcher.start { [weak self] found in
                 Task { @MainActor in self?.update(found) }
             }
@@ -51,16 +66,97 @@ final class SenderController {
         }
     }
 
-    private func update(_ found: [ServiceBrowser.Found]) {
-        self.found = found
-        callbacks.receivers(found.map(\.name))
+    private var receivers: [ServiceBrowser.Found] {
+        found.filter { $0.role == TransportPolicy.receiverRole }
     }
 
-    /// Connects to the receiver named `name`, the one the owner picked. Never to another.
-    func connect(to name: String?) async {
-        guard phase == .idle else { return }
-        guard let target = ReceiverSelection.target(among: found, name: \.name, chosen: name) else {
+    private func update(_ found: [ServiceBrowser.Found]) {
+        self.found = found
+        callbacks.receivers(receivers.map(\.name))
+    }
+
+    private func target(_ name: String?) -> ServiceBrowser.Found? {
+        guard let target = ReceiverSelection.target(among: receivers, name: \.name, chosen: name) else {
             callbacks.status(name == nil ? "Escolha um receptor da lista." : "O receptor “\(name!)” não está mais na rede (ou há dois com esse nome).")
+            return nil
+        }
+        return target
+    }
+
+    /// The key for `target`, when this MacBook is paired with it.
+    private func pairedKey(for target: ServiceBrowser.Found) -> PairedPeer? {
+        guard let id = target.deviceID, let peer = try? store?.pairedPeer(), peer.id == id else { return nil }
+        return peer
+    }
+
+    /// Whether the receiver named `name` is the paired one (Conectar) or not yet (Parear).
+    func isPaired(with name: String?) -> Bool {
+        guard let target = ReceiverSelection.target(among: receivers, name: \.name, chosen: name) else { return false }
+        return pairedKey(for: target) != nil
+    }
+
+    // MARK: - Pairing (#10)
+
+    /// Begins pairing with the receiver named `name`: the key exchange, up to the code on its screen.
+    func pair(with name: String?) async {
+        guard phase == .idle, let store, let identity else { return }
+        guard let target = target(name) else { return }
+        guard let id = target.deviceID,
+              let listener = found.first(where: { $0.role == TransportPolicy.pairingRole && $0.deviceID == id })
+        else {
+            callbacks.status("No iMac, aperte P na tela do 2Displays Receptor para abrir o pareamento. Depois clique Parear de novo.")
+            return
+        }
+        phase = .pairing
+        callbacks.status("Pareando com “\(target.name)”…")
+        do {
+            let initiator = PairingInitiator(connection: try MessageConnection.connect(to: listener.endpoint), identity: identity, store: store)
+            self.initiator = initiator
+            let challenge = try await initiator.start()
+            guard challenge.receiver.id == id else {
+                initiator.cancel()
+                throw PairingError.unexpected("quem respondeu não é o “\(target.name)”")
+            }
+            callbacks.status("Digite o código que apareceu na tela do “\(target.name)” e clique Confirmar.")
+        } catch {
+            initiator = nil
+            phase = .idle
+            callbacks.status("O pareamento não começou: \(error).")
+        }
+    }
+
+    /// The code the owner typed. Wrong: the pairing is cancelled, and a new try shows a new code.
+    func confirmPairing(code: String) async {
+        guard phase == .pairing, let initiator else { return }
+        do {
+            let peer = try await initiator.confirm(code: code)
+            callbacks.status("Pareado com “\(peer.name)”. Agora clique Conectar.")
+        } catch PairingError.codeMismatch {
+            callbacks.status("O código não confere com o do iMac, e o pareamento foi cancelado. Clique Parear para tentar de novo: o iMac mostra um código novo.")
+        } catch {
+            callbacks.status("O pareamento não deu certo: \(error).")
+        }
+        self.initiator = nil
+        phase = .idle
+    }
+
+    func cancelPairing() {
+        guard phase == .pairing else { return }
+        initiator?.cancel()
+        initiator = nil
+        phase = .idle
+        callbacks.status("Pareamento cancelado.")
+    }
+
+    // MARK: - Sessions
+
+    /// Connects to the receiver named `name`, the one the owner picked. Never to another, and
+    /// only to the paired one.
+    func connect(to name: String?) async {
+        guard phase == .idle, let identity else { return }
+        guard let target = target(name) else { return }
+        guard let peer = pairedKey(for: target) else {
+            callbacks.status("Este MacBook ainda não está pareado com “\(target.name)”: clique Parear.")
             return
         }
         guard ScreenCaptureSource.hasPermission else {
@@ -95,7 +191,8 @@ final class SenderController {
         }
         self.capture = capture
         do {
-            let connection = try MessageConnection.connect(to: target.endpoint)
+            let security = TransportSecurity.preSharedKey(PreSharedKey(identity: identity.id, key: peer.key))
+            let connection = try MessageConnection.connect(to: target.endpoint, security: security)
             let session = try VideoSessionSender(configuration: .init(encoder: encoder), connection: connection, hello: .app(.sender))
             self.session = session
             try await session.start(
@@ -111,7 +208,7 @@ final class SenderController {
             phase = .running
             callbacks.status("Conectado a \(target.name). Arraste janelas para o monitor “2Displays”; a posição dele fica em Ajustes do Sistema → Monitores.")
         } catch {
-            callbacks.status("Não conectou a \(target.name): \(error)")
+            callbacks.status("Não conectou a \(target.name): \(error). Se o iMac foi pareado com outro MacBook, pareie de novo.")
             await teardown()
         }
     }

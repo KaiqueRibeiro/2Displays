@@ -253,6 +253,6 @@ struct SessionGuardTests {
 
     @Test("Watching Bonjour for receivers is refused")
     func watcher() {
-        #expect(throws: TestEnvironmentError.self) { _ = try ServiceWatcher(role: TransportPolicy.receiverRole) }
+        #expect(throws: TestEnvironmentError.self) { _ = try ServiceWatcher(roles: [TransportPolicy.receiverRole, TransportPolicy.pairingRole]) }
     }
 }

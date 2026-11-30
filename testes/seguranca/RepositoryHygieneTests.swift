@@ -57,7 +57,8 @@ struct RepositoryHygieneTests {
     @Test("Secrets are never interpolated into log calls")
     func noSecretsInLogs() throws {
         // A logger call that interpolates something named like a secret.
-        let pattern = try Regex(#"(logger|log|Log)\.(debug|info|notice|error|fault|warning|critical|log|trace)\(.*\\\([^)]*(psk|pairingKey|secret|password|senha|privateKey)"#)
+        // The pairing (#10): the key (pairKey, peer.key, the pre-shared key), the code and the shared secret.
+        let pattern = try Regex(#"(logger|log|Log)\.(debug|info|notice|error|fault|warning|critical|log|trace)\(.*\\\([^)]*(psk|pairingKey|pairKey|pairingCode|preSharedKey|sharedSecret|\.key\b|secret|password|senha|privateKey)"#)
             .ignoresCase()
         for path in files where path.hasPrefix("Sources/") && path.hasSuffix(".swift") {
             guard let text = RepositoryFiles.text(path) else { continue }

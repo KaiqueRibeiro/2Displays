@@ -27,10 +27,13 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
     // The receiver confirms each frame on arrival (#9): the sender's measure of its queue.
     case frameAck = 19
 
+    // Pairing (#10): the key exchange and its confirmation, on the receiver's pairing listener.
+    case pairing = 32
+
     /// The largest payload accepted for this type.
     public var maximumPayload: UInt32 {
         switch self {
-        case .hello: 4 * 1024
+        case .hello, .pairing: 4 * 1024
         case .ping, .pong, .keyframeRequest, .frameAck: 64
         case .stats: 1024 * 1024
         case .probeData: 4 * 1024 * 1024

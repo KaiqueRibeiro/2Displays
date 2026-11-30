@@ -4,6 +4,9 @@ import TwoDisplaysReceiverCore
 
 /// A black full-screen window: "waiting for the MacBook" until a sender connects, then its video,
 /// pixel for pixel. One session at a time; when it ends, back to waiting.
+///
+/// Only the paired MacBook gets a session (#10). P on the waiting screen opens the pairing for two
+/// minutes and shows the code to type on the MacBook.
 @MainActor
 final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
@@ -11,6 +14,8 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
     private var service: ReceiverService?
     private var renderer: MetalRenderer?
     private var awake: PowerAssertion?
+    private var name = "iMac"
+    private var showingVideo = false
     private let log = Log.logger("app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -58,24 +63,92 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startService() {
-        let service = ReceiverService(callbacks: .init(
+        let store: PairingStore
+        do {
+            store = try KeychainPairingStore()
+        } catch {
+            root?.showWaiting(status: "Não foi possível abrir o Keychain: \(error).")
+            return
+        }
+        let service = ReceiverService(store: store, callbacks: .init(
             started: { [weak self] offer, peer, receiver in self?.sessionStarted(offer, peer, receiver) },
-            ended: { [weak self] summary in self?.sessionEnded(summary) }
+            ended: { [weak self] summary in self?.sessionEnded(summary) },
+            pairingWindow: { [weak self] open in self?.pairingWindow(open) },
+            pairingCode: { [weak self] code, sender in self?.root?.showPairingCode(PairingCrypto.displayed(code), from: sender.name) },
+            pairingEnded: { [weak self] result in self?.pairingEnded(result) }
         ))
         self.service = service
-        let name = Host.current().localizedName ?? "iMac"
+        name = Host.current().localizedName ?? "iMac"
+        root?.onPairKey = { [weak self] in self?.openPairing() }
+        let name = self.name
         Task {
             do {
                 _ = try await service.start(name: name)
-                root?.setDetail("Visível na rede como “\(name)”. No MacBook, escolha este nome no 2Displays.")
+                showDetail()
             } catch {
                 root?.showWaiting(status: "Não foi possível esperar conexões: \(error).")
             }
         }
     }
 
+    /// Where the iMac is announced, and which MacBook it takes sessions from.
+    private func showDetail() {
+        let paired: String
+        do {
+            if let peer = try service?.pairedPeer() {
+                paired = "Pareado com “\(peer.name)”. Para parear outro MacBook, aperte P."
+            } else {
+                paired = "Nenhum MacBook pareado ainda: aperte P para parear."
+            }
+        } catch {
+            paired = "Não foi possível ler o pareamento no Keychain: \(error)."
+        }
+        root?.setDetail("Visível na rede como “\(name)”.\n\(paired)")
+    }
+
+    // MARK: - Pairing (#10)
+
+    private func openPairing() {
+        guard let service, !showingVideo else { return }
+        Task {
+            do {
+                _ = try await service.openPairing()
+            } catch {
+                root?.showWaiting(status: "Aguardando conexão do MacBook…", previous: "Não foi possível abrir o pareamento: \(error).")
+            }
+        }
+    }
+
+    private func pairingWindow(_ open: Bool) {
+        guard !showingVideo else { return }
+        if open {
+            root?.showWaiting(status: "Pareamento aberto por 2 minutos")
+            root?.setDetail("No MacBook, abra o 2Displays, escolha “\(name)” e clique Parear.")
+        } else {
+            root?.hidePairingCode()
+            root?.showWaiting(status: "Aguardando conexão do MacBook…", previous: "O pareamento fechou.")
+            showDetail()
+        }
+    }
+
+    private func pairingEnded(_ result: Result<PairedPeer, PairingError>) {
+        root?.hidePairingCode()
+        switch result {
+        case .success(let peer):
+            root?.showWaiting(status: "Aguardando conexão do MacBook…", previous: "Pareado com “\(peer.name)”.")
+            showDetail()
+        case .failure(let error):
+            let again = service?.window.canTryAgain == true ? " O pareamento continua aberto: tente de novo no MacBook." : ""
+            root?.showWaiting(status: "Pareamento aberto por 2 minutos", previous: "O pareamento não deu certo: \(error).\(again)")
+        }
+    }
+
+    // MARK: - Sessions
+
     private func sessionStarted(_ offer: VideoOffer, _ peer: Hello, _ receiver: VideoSessionReceiver) {
         guard let root, let service else { return }
+        showingVideo = true
+        root.hidePairingCode()
         do {
             awake = try PowerAssertion(reason: "2Displays: mostrando a tela do MacBook")
         } catch {
@@ -94,8 +167,10 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
 
     private func sessionEnded(_ summary: VideoSessionReceiver.Summary) {
         awake = nil
+        showingVideo = false
         let reason = summary.error.map { "Conexão encerrada: \($0)." } ?? "Conexão encerrada pelo MacBook."
         root?.showWaiting(status: "Aguardando conexão do MacBook…", previous: reason)
+        showDetail()
     }
 }
 
@@ -144,12 +219,25 @@ final class ReceiverRootView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    /// P on the waiting screen: opens the pairing (#10).
+    var onPairKey: (() -> Void)?
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53, let window, window.styleMask.contains(.fullScreen) {  // Esc
             window.toggleFullScreen(nil)
+        } else if event.charactersIgnoringModifiers?.lowercased() == "p", event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !waiting.isHidden {
+            onPairKey?()
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    func showPairingCode(_ code: String, from sender: String) {
+        waiting.set(code: code, sender: sender)
+    }
+
+    func hidePairingCode() {
+        waiting.set(code: nil, sender: nil)
     }
 
     func showWaiting(status: String, previous: String? = nil) {
@@ -186,9 +274,12 @@ final class ReceiverRootView: NSView {
     }
 }
 
-/// The waiting screen: the version, the state, where it is announced and how the last session ended.
+/// The waiting screen: the version, the state, where it is announced and how the last session ended,
+/// and the pairing code while a MacBook pairs.
 final class WaitingView: NSView {
     private let status = NSTextField(labelWithString: "")
+    private let code = NSTextField(labelWithString: "")
+    private let codeNote = NSTextField(wrappingLabelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
     private let previous = NSTextField(wrappingLabelWithString: "")
 
@@ -208,11 +299,18 @@ final class WaitingView: NSView {
             label.alignment = .center
             label.isHidden = true
         }
-        let hint = NSTextField(labelWithString: "Esc sai da tela cheia · ⌘Q encerra")
+        code.font = .monospacedDigitSystemFont(ofSize: 96, weight: .bold)
+        code.textColor = .white
+        code.isHidden = true
+        codeNote.font = .systemFont(ofSize: 18)
+        codeNote.textColor = NSColor(white: 0.85, alpha: 1)
+        codeNote.alignment = .center
+        codeNote.isHidden = true
+        let hint = NSTextField(labelWithString: "P abre o pareamento · Esc sai da tela cheia · ⌘Q encerra")
         hint.font = .systemFont(ofSize: 13)
         hint.textColor = NSColor(white: 0.5, alpha: 1)
 
-        let stack = NSStackView(views: [title, status, detail, previous, hint])
+        let stack = NSStackView(views: [title, status, code, codeNote, detail, previous, hint])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 10
@@ -238,5 +336,13 @@ final class WaitingView: NSView {
     func set(detail text: String) {
         detail.stringValue = text
         detail.isHidden = false
+    }
+
+    /// The code in large digits, and who asked for it; nil hides both.
+    func set(code text: String?, sender: String?) {
+        code.stringValue = text ?? ""
+        code.isHidden = text == nil
+        codeNote.stringValue = sender.map { "Digite este código no 2Displays do “\($0)”." } ?? ""
+        codeNote.isHidden = text == nil
     }
 }

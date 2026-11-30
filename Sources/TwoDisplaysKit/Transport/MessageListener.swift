@@ -12,13 +12,19 @@ public final class MessageListener: @unchecked Sendable {
         public var role: String
         /// Accept only 127.0.0.1/::1. Always true inside the tests.
         public var loopbackOnly: Bool
+        /// Plain TCP, or TLS with the pairing key (#10).
+        public var security: TransportSecurity
+        /// More TXT entries besides `role` (the receiver's device identifier, for example).
+        public var txt: [String: String]
 
-        public init(port: UInt16 = 0, advertise: Bool = false, serviceName: String? = nil, role: String = TransportPolicy.probeRole, loopbackOnly: Bool = false) {
+        public init(port: UInt16 = 0, advertise: Bool = false, serviceName: String? = nil, role: String = TransportPolicy.probeRole, loopbackOnly: Bool = false, security: TransportSecurity = .plain, txt: [String: String] = [:]) {
             self.port = port
             self.advertise = advertise
             self.serviceName = serviceName
             self.role = role
             self.loopbackOnly = loopbackOnly
+            self.security = security
+            self.txt = txt
         }
     }
 
@@ -50,7 +56,9 @@ public final class MessageListener: @unchecked Sendable {
         }
         self.options = options
 
-        let parameters = TransportPolicy.parameters(loopbackOnly: options.loopbackOnly)
+        let parameters = TransportPolicy.parameters(loopbackOnly: options.loopbackOnly, security: options.security)
+        // The receiver restarts its listener on the same port after a pairing (#10).
+        parameters.allowLocalEndpointReuse = true
         let port: NWEndpoint.Port
         if options.port == 0 {
             port = .any
@@ -66,6 +74,7 @@ public final class MessageListener: @unchecked Sendable {
         }
         if options.advertise {
             var txt = NWTXTRecord()
+            for (key, value) in options.txt { txt[key] = value }
             txt[TransportPolicy.roleKey] = options.role
             listener.service = NWListener.Service(name: options.serviceName, type: TransportPolicy.serviceType, txtRecord: txt)
         }

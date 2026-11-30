@@ -7,9 +7,12 @@ import TestSupport
 
 /// The receiver app's own service (`ReceiverService`), on loopback and without Bonjour: who gets
 /// the screen, who is refused and when the screen frees up. Synthetic frames, the real
-/// VideoToolbox and the real transport; never the screen.
+/// VideoToolbox and the real transport, over TLS with a fictitious pairing key; never the screen.
 @Suite("Receiver app's service on loopback", .serialized)
 struct ReceiverServiceLoopbackTests {
+    /// A fresh fictitious pair for each test.
+    let pairing = PairingFixture()
+
     static let receiverOptions = VideoSessionReceiver.Options(maximum: .iMacRetina4K, reportInterval: 0.2, displayDeadline: 0.3)
 
     static let configuration = VideoSessionSender.Configuration(
@@ -35,13 +38,13 @@ struct ReceiverServiceLoopbackTests {
     }
 
     func startService(_ events: AppEvents) async throws -> (ReceiverService, UInt16) {
-        let service = ReceiverService(options: Self.receiverOptions, callbacks: events.callbacks)
+        let service = ReceiverService(options: Self.receiverOptions, store: pairing.receiver, callbacks: events.callbacks)
         let port = try await service.start(listening: .init(port: 0))
         return (service, port)
     }
 
     func sender(port: UInt16) throws -> VideoSessionSender {
-        let connection = try MessageConnection.connect(host: "127.0.0.1", port: port)
+        let connection = try MessageConnection.connect(host: "127.0.0.1", port: port, security: pairing.senderSecurity)
         return try VideoSessionSender(configuration: Self.configuration, connection: connection, hello: FakeSystem.sender())
     }
 
