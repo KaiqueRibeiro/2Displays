@@ -57,6 +57,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O painel de estatísticas (#11) é uma vista AppKit por cima da `CAMetalLayer` do vídeo, e não um desenho dentro do quadro do Metal | A imagem do vídeo nunca é tocada, por construção: o critério pixel a pixel da Fase 2 continua valendo com o painel ligado. O texto sai nítido pelo próprio macOS, que junta as camadas na saída. |
 | 2026-11-30 | O MacBook manda ao iMac, a cada segundo, os mesmos números da janela dele (`senderStats`, tipo 33, JSON de até 4 KiB) e a interface em uso. O iMac soma os dele: quadros recebidos, decodificados e mostrados no último segundo, e o tempo de decodificação. Cada linha mostra o último segundo e o máximo dos últimos 5 s | Os picos do Wi-Fi duram uma fração de segundo: só o último segundo os esconderia no instante seguinte. O iMac guarda só os últimos 5 segundos do MacBook. Os números chegam conferidos (finitos, sem negativos, contagens de até 100 mil) e só valem dentro de uma sessão; fora do formato, a conexão fecha. |
 | 2026-11-30 | O painel liga com S no iMac ou com a caixa "Estatísticas no iMac" no MacBook (`overlay`, tipo 34). A caixa fica lembrada nas preferências do app e, marcada, liga o painel no começo de cada sessão. Desmarcada, não manda nada no começo | O dono escolhe de qualquer um dos lados. Mandar "esconder" no começo de cada sessão desfaria o S apertado no iMac. |
+| 2026-11-30 | O painel fica abaixo da barra de menus do MacBook, que está no vídeo: 40 pontos do monitor virtual, na escala em que o iMac mostra o vídeo, e mais 20 de margem (60 pontos em "parece 2048 × 1152", 70 em "parece 2560 × 1440") | Pedido do dono na rodada 1: no canto, o painel escondia a barra de menus. A barra tem 24 pontos numa tela sem entalhe e 37 nas com entalhe; os 40 cobrem as duas. Em outro modo do iMac, a barra aparece maior ou menor, e o painel acompanha. |
+| 2026-11-30 | Um "Broken pipe" (`EPIPE`) ao fechar também é o outro lado fechando, como o reset | É o mesmo fechamento visto por uma escrita: o iMac ainda mandava uma confirmação ou um relatório quando o fechamento do MacBook chegou. Nos testes de 8 rodadas de **Desconectar**, apareceu 2 vezes em 7 execuções no dia do #11, e o iMac mostraria "erro de rede" depois de um **Desconectar** comum. Uma rede que cai dá tempo esgotado ou rede inalcançável, nunca `EPIPE`. |
 | 2026-11-30 | O fundo do painel tem 85% de opacidade | Na prévia fora da tela (`overlay-preview`), com 62% o código colorido de baixo atravessava a caixa e atrapalhava a leitura dos números. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
@@ -80,6 +82,18 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-30 · Rodada 1 da 0.7.0, com o painel de estatísticas (#11)
+
+- **Versões:** os apps 0.7.0 da branch do #11, MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0.
+- **Condições:** uma sessão de 45 s pelo Wi-Fi do MacBook (`en0`), terminada no MacBook.
+- **Números** (`scripts/probe session-report`):
+  - **Quadros:** 1177 capturados, 7 descartados antes do codificador pela rede, 1169 decodificados.
+  - **Na tela:** 95% dos que chegaram ao iMac.
+  - **Captura até a tela:** p50 59 ms, p95 73 ms, máx 216 ms.
+  - **Chegada ao iMac:** p95 24 ms.
+  - **Segundos:** 3 travadas em 44, com o mais longo de 1 s e 4 descartes, logo no começo.
+- **Conclusão:** o painel ligado não mudou os números da rodada 4 do #9 (p50 62–66 ms, p95 68–71 ms).
 
 ### 2026-11-30 · TLS com chave pré-compartilhada no Network.framework (#10)
 
@@ -444,7 +458,9 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Correção:** o `ProcessExit.wait` (em `testes/apoio/`) espera pelo `isRunning`.
 - **Testes ponta a ponta de rede:** rodam um de cada vez (`swift test --no-parallel`, no `verificar --e2e`). Em paralelo, a vazão saturada de um teste atrapalharia os tempos medidos pelos outros.
 - **Testes de tempo com o MacBook sobrecarregado (2026-11-30, #11):**
-  - **O que aconteceu:** com carga média de 84 e só 177 MB de memória livre (Finder, `kernel_task` e iCloud ocupados, swap pesado), o `verificar --e2e` falhou em 19 conferências de tempo: picos de ping no loopback, um quadro descartado por codificador ocupado, p95 de 112 ms até a tela e um "Broken pipe". Com a carga abaixo de 8, o mesmo código passou inteiro.
+  - **O que aconteceu:** com carga média de 84 e só 177 MB de memória livre (Finder, `kernel_task` e iCloud ocupados, swap pesado), o `verificar --e2e` falhou em 19 conferências de tempo: picos de ping no loopback, um quadro descartado por codificador ocupado e p95 de 112 ms até a tela. Com a carga abaixo de 8, o mesmo código passou inteiro.
+  - **O teste "Normal" da sonda de rede** (nenhum pico de ping acima de 20 ms no loopback em 1 s) falhou mais 2 vezes com a carga voltando ao normal (média de 5 minutos entre 12 e 25). Ele é o mais sensível.
+  - **Nem toda falha era de carga:** um "Broken pipe" no fim da sessão, que apareceu junto, era um defeito, corrigido em Decisões.
   - **Antes de investigar uma falha de tempo:** confira a carga com `uptime`. Se estiver alta, espere baixar e rode de novo.
 - **Processo `UniversalControl`:** continua rodando com o recurso desligado, nos dois Macs. A sonda informa o processo, e não o ajuste. O ajuste não aparece no `defaults read com.apple.universalcontrol`.
 - **Extensão Swift do VS Code:** compila numa `.build/` dentro da pasta do projeto, que é sincronizada pelo iCloud. O `.gitignore` tira a pasta do Git, mas não da sincronização.

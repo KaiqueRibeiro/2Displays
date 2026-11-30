@@ -22,6 +22,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - **Protocolo:** o MacBook manda os números de cada segundo ao iMac (`senderStats`) e o pedido de mostrar ou esconder o painel (`overlay`). O iMac confere os números e só aceita as duas mensagens dentro de uma sessão.
 - **Resumo da sessão:** cada segundo passa a contar os keyframes enviados.
 - **Sonda:** `overlay-preview` desenha o painel fora da tela, com números fictícios, sobre um quadro sintético de código, e grava um PNG.
+- **Posição do painel:** fica abaixo da barra de menus do MacBook, que aparece no vídeo, em qualquer modo de tela do iMac.
+
+### Corrigido
+- **Desconectar no MacBook:** às vezes, o iMac mostrava "Conexão encerrada: erro de rede: Broken pipe" em vez de "Conexão encerrada pelo MacBook.". Era o mesmo fechamento normal, visto quando o iMac ainda mandava uma confirmação.
 
 ## [0.6.0] · Alpha · 2026-11-30
 
