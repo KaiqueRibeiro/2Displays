@@ -1,16 +1,16 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// `session-listen` and `session-send` run as processes, marked as tests: loopback only, no
 /// Bonjour, synthetic frames, the receiver drawing off screen.
-@Suite("telaextra-probe session-listen and session-send (CLI)", .serialized)
+@Suite("2displays-probe session-listen and session-send (CLI)", .serialized)
 struct ProbeSessionCLITests {
     func probe() throws -> URL {
         try #require(
-            BuildProducts.executable("telaextra-probe"),
-            "telaextra-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
+            BuildProducts.executable("2displays-probe"),
+            "2displays-probe não foi encontrado ao lado dos testes: rode scripts/verificar, que compila antes"
         )
     }
 
@@ -42,7 +42,7 @@ struct ProbeSessionCLITests {
         #expect(listened.standardOutput.contains("Encerrado: 1 sessão"))
 
         // The same summary, read back by session-report.
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-sessoes-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("2displays-sessoes-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = try SessionLog.save(summary, in: folder)
         let report = try ProcessRunner.run(probe(), ["session-report", file.path])

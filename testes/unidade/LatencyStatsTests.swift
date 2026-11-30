@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 @Suite("Latency statistics and spikes")

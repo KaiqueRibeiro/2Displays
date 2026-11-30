@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 
 @Suite("Network probe analysis")
 struct ProbeAnalysisTests {

@@ -2,7 +2,7 @@ import CoreVideo
 import Foundation
 import SyntheticFrames
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import VideoToolbox
 
 @Suite("Encoder settings")

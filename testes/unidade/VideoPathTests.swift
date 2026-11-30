@@ -3,9 +3,9 @@ import CoreVideo
 import Foundation
 import ScreenCaptureKit
 import Testing
-import TelaExtraKit
-import TelaExtraReceiverCore
-import TelaExtraSenderCore
+import TwoDisplaysKit
+import TwoDisplaysReceiverCore
+import TwoDisplaysSenderCore
 import VideoToolbox
 
 @Suite("NV12 to RGB (BT.709, video range)")

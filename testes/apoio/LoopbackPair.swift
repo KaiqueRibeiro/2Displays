@@ -1,5 +1,5 @@
 import Foundation
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// A real `MessageListener` on 127.0.0.1 and connections to it, for the end-to-end tests.
 /// Inside the tests the listener only accepts loopback and never announces itself.

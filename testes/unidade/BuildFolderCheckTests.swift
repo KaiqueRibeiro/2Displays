@@ -9,7 +9,7 @@ struct BuildFolderCheckTests {
 
     /// A fresh folder standing in for the project root, removed by the caller.
     private func makeFolder(_ name: String) throws -> URL {
-        let folder = manager.temporaryDirectory.appendingPathComponent("telaextra-\(name)-\(UUID().uuidString)")
+        let folder = manager.temporaryDirectory.appendingPathComponent("2displays-\(name)-\(UUID().uuidString)")
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }

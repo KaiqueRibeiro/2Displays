@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// What arrives as video comes from the network: bad frames, bad parameter sets and bad NAL units
@@ -98,7 +98,7 @@ struct VideoDecoderSecurityTests {
 
     @Test("A stream file with something other than video is refused")
     func foreignStreamFile() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-\(UUID().uuidString).tlxv")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("2displays-\(UUID().uuidString).tlxv")
         defer { try? FileManager.default.removeItem(at: url) }
         try Message.ping(Ping(sequence: 1, sentAt: 2)).encoded().write(to: url)
         #expect(throws: CodecError.self) { try StreamFile.read(url) }

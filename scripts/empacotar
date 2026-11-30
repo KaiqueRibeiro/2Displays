@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta, assina e instala os apps do TelaExtra.
+# Monta, assina e instala os apps do 2Displays.
 #
 # Uso: scripts/empacotar              → build release, assina com "TelaExtra Dev", instala o emissor em
 #                                       ~/Applications e o receptor no ~/Applications do iMac (por ssh imac)
@@ -9,10 +9,11 @@
 #                                       e só confere; nada é instalado (é o que os testes rodam)
 #
 # Com o emissor ou o receptor abertos, recusa instalar (código 5): quem já estava aberto continuaria
-# rodando a versão anterior.
+# rodando a versão anterior. Vale também para os apps antigos, de antes da troca de nome (#14).
 #
-# Na primeira assinatura com "TelaExtra Dev", o macOS pergunta se o codesign pode usar a chave:
-# responda "Sempre Permitir".
+# O certificado continua "TelaExtra Dev" (#14): trocá-lo pediria um certificado novo, e ele só aparece
+# na assinatura. Na primeira assinatura, o macOS pergunta se o codesign pode usar a chave: responda
+# "Sempre Permitir".
 set -uo pipefail
 source "$(dirname "$0")/comum.sh"
 
@@ -30,7 +31,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Dentro dos testes: nada de certificado real, nada instalado.
-if [[ "${TELAEXTRA_TEST:-}" == "1" && "$check" != 1 ]]; then
+if [[ "${TWODISPLAYS_TEST:-}" == "1" && "$check" != 1 ]]; then
   echo "Recusado: dentro dos testes só o --check (assinatura ad hoc, nada instalado)."
   exit 4
 fi
@@ -39,44 +40,45 @@ fi
 # antes (na rodada 3 do #9, a sessão usou o emissor anterior sem ninguém perceber).
 if [[ "$check" != 1 ]]; then
   abertos=()
-  pgrep -x TelaExtra > /dev/null && abertos+=("o TelaExtra no MacBook")
-  if [[ "$sem_imac" != 1 ]] && ssh imac pgrep -x TelaExtraReceptor > /dev/null 2>&1; then
-    abertos+=("o TelaExtra Receptor no iMac")
+  pgrep -x 2Displays > /dev/null && abertos+=("o 2Displays no MacBook")
+  pgrep -x TelaExtra > /dev/null && abertos+=("o TelaExtra antigo no MacBook")
+  if [[ "$sem_imac" != 1 ]]; then
+    ssh imac pgrep -x 2DisplaysReceptor > /dev/null 2>&1 && abertos+=("o 2Displays Receptor no iMac")
+    ssh imac pgrep -x TelaExtraReceptor > /dev/null 2>&1 && abertos+=("o TelaExtra Receptor antigo no iMac")
   fi
   if [[ ${#abertos[@]} -gt 0 ]]; then
-    lista="${abertos[0]}"
-    [[ ${#abertos[@]} -gt 1 ]] && lista="$lista e ${abertos[1]}"
-    echo "Recusado: está aberto $lista. Encerre com ⌘Q e rode o scripts/empacotar de novo."
+    lista="$(printf '%s; ' "${abertos[@]}")"
+    echo "Recusado: está aberto ${lista%; }. Encerre com ⌘Q e rode o scripts/empacotar de novo."
     echo "(Instalando por cima, o app aberto continuaria com a versão anterior.)"
     exit 5
   fi
 fi
 
-versao="$(sed -n 's/.*static let version = "\([0-9.]*\)".*/\1/p' "$raiz/Sources/TelaExtraKit/Version.swift")"
-[[ -n "$versao" ]] || { echo "Versão não encontrada em Sources/TelaExtraKit/Version.swift"; exit 1; }
+versao="$(sed -n 's/.*static let version = "\([0-9.]*\)".*/\1/p' "$raiz/Sources/TwoDisplaysKit/Version.swift")"
+[[ -n "$versao" ]] || { echo "Versão não encontrada em Sources/TwoDisplaysKit/Version.swift"; exit 1; }
 numero="$(git -C "$raiz" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 if [[ "$check" == 1 ]]; then
   identidade="-"
   [[ -n "$saida" ]] || { echo "--check precisa de --saida <pasta>"; exit 2; }
-  emissor_bin="$produtos_arm64/TelaExtraSender"
-  receptor_bin="$produtos_x86_64/TelaExtraReceiver"
+  emissor_bin="$produtos_arm64/TwoDisplaysSender"
+  receptor_bin="$produtos_x86_64/TwoDisplaysReceiver"
   for bin in "$emissor_bin" "$receptor_bin"; do
     [[ -x "$bin" ]] || { echo "Falta $bin: rode scripts/verificar antes."; exit 1; }
   done
 else
   identidade="TelaExtra Dev"
   saida="${saida:-$cache/apps}"
-  log="$(mktemp -t telaextra-empacotar)"
+  log="$(mktemp -t 2displays-empacotar)"
   compilar() {
     swift build --package-path "$raiz" -c release "$@" > "$log" 2>&1 || { cat "$log"; echo "O build falhou (log acima)."; rm -f "$log"; exit 1; }
   }
   echo "Compilando o emissor (arm64, release)…"
-  compilar --scratch-path "$cache/release-arm64" --product TelaExtraSender
-  emissor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-arm64" --show-bin-path)/TelaExtraSender"
+  compilar --scratch-path "$cache/release-arm64" --product TwoDisplaysSender
+  emissor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-arm64" --show-bin-path)/TwoDisplaysSender"
   echo "Compilando o receptor (x86_64, release)…"
-  compilar --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --product TelaExtraReceiver
-  receptor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --show-bin-path)/TelaExtraReceiver"
+  compilar --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --product TwoDisplaysReceiver
+  receptor_bin="$(swift build --package-path "$raiz" -c release --scratch-path "$cache/release-x86_64" --triple x86_64-apple-macosx26.0 --show-bin-path)/TwoDisplaysReceiver"
   rm -f "$log"
 fi
 mkdir -p "$saida"
@@ -96,7 +98,7 @@ montar() {
   local archs
   archs="$(lipo -archs "$app/Contents/MacOS/$3")"
   [[ "$archs" == "$5" ]] || { echo "$1 tem as arquiteturas \"$archs\", esperado \"$5\"."; return 1; }
-  # Nenhum entitlement: o TelaExtra não precisa de nenhum.
+  # Nenhum entitlement: o 2Displays não precisa de nenhum.
   if codesign -d --entitlements - "$app" 2>/dev/null | grep -q "<key>"; then
     echo "$1 tem entitlements, e não devia."
     return 1
@@ -104,8 +106,8 @@ montar() {
   echo "✓ $1 $versao ($numero) · $archs · assinado por ${identidade/-/assinatura ad hoc}"
 }
 
-montar "TelaExtra.app" "$emissor_bin" "TelaExtra" "$raiz/Resources/Sender/Info.plist" "arm64" || exit 1
-montar "TelaExtra Receptor.app" "$receptor_bin" "TelaExtraReceptor" "$raiz/Resources/Receiver/Info.plist" "x86_64" || exit 1
+montar "2Displays.app" "$emissor_bin" "2Displays" "$raiz/Resources/Sender/Info.plist" "arm64" || exit 1
+montar "2Displays Receptor.app" "$receptor_bin" "2DisplaysReceptor" "$raiz/Resources/Receiver/Info.plist" "x86_64" || exit 1
 
 if [[ "$check" == 1 ]]; then
   echo "Conferido em $saida (nada instalado)."
@@ -115,10 +117,15 @@ fi
 echo ""
 echo "Instalando o emissor em ~/Applications…"
 mkdir -p "$HOME/Applications"
-rm -rf "$HOME/Applications/TelaExtra.app"
-ditto "$saida/TelaExtra.app" "$HOME/Applications/TelaExtra.app"
-"$HOME/Applications/TelaExtra.app/Contents/MacOS/TelaExtra" --self-test > /dev/null || { echo "O autoteste do emissor falhou."; exit 3; }
+rm -rf "$HOME/Applications/2Displays.app"
+ditto "$saida/2Displays.app" "$HOME/Applications/2Displays.app"
+"$HOME/Applications/2Displays.app/Contents/MacOS/2Displays" --self-test > /dev/null || { echo "O autoteste do emissor falhou."; exit 3; }
 echo "✓ emissor instalado e conferido"
+# O app antigo, de antes da troca de nome (#14), vai para o Lixo (dá para recuperar de lá).
+emissor_antigo="$HOME/Applications/TelaExtra.app"
+if [[ -d "$emissor_antigo" ]]; then
+  trash "$emissor_antigo" && echo "✓ o TelaExtra.app antigo foi para o Lixo"
+fi
 
 if [[ "$sem_imac" == 1 ]]; then
   exit 0
@@ -126,9 +133,14 @@ fi
 echo "Instalando o receptor no iMac…"
 zip_receptor="$saida/receptor.zip"
 rm -f "$zip_receptor"
-ditto -c -k --keepParent "$saida/TelaExtra Receptor.app" "$zip_receptor"
-ssh imac mkdir -p Applications TelaExtra || { echo "Sem acesso ao iMac por SSH (ssh imac)."; exit 1; }
-scp -q "$zip_receptor" imac:TelaExtra/receptor.zip || { echo "A cópia para o iMac falhou."; exit 1; }
-ssh imac 'rm -rf "Applications/TelaExtra Receptor.app" && ditto -x -k TelaExtra/receptor.zip Applications/ && "Applications/TelaExtra Receptor.app/Contents/MacOS/TelaExtraReceptor" --self-test > /dev/null' \
+ditto -c -k --keepParent "$saida/2Displays Receptor.app" "$zip_receptor"
+ssh imac mkdir -p Applications 2Displays || { echo "Sem acesso ao iMac por SSH (ssh imac)."; exit 1; }
+scp -q "$zip_receptor" imac:2Displays/receptor.zip || { echo "A cópia para o iMac falhou."; exit 1; }
+ssh imac 'rm -rf "Applications/2Displays Receptor.app" && ditto -x -k 2Displays/receptor.zip Applications/ && "Applications/2Displays Receptor.app/Contents/MacOS/2DisplaysReceptor" --self-test > /dev/null' \
   || { echo "A instalação ou o autoteste do receptor no iMac falhou."; exit 3; }
 echo "✓ receptor instalado e conferido no iMac"
+# O receptor antigo, de antes da troca de nome (#14), vai para o Lixo do iMac.
+receptor_antigo="Applications/TelaExtra Receptor.app"
+if ssh imac "test -d '$receptor_antigo'" && ssh imac "trash '$receptor_antigo'"; then
+  echo "✓ o receptor antigo foi para o Lixo do iMac"
+fi

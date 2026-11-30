@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// The real transport (Network.framework, TCP) on 127.0.0.1, with the real responder.

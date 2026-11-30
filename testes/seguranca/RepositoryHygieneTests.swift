@@ -96,6 +96,23 @@ struct RepositoryHygieneTests {
         }
     }
 
+    @Test("The old name is left only in the certificate and in the move of the old apps")
+    func oldNameGone() {
+        // The app had another name until 0.5.0 (#14). The certificate kept it, and scripts/empacotar
+        // still knows the old apps, to refuse while they are open and to send them to the Trash.
+        let oldName = "tela" + "extra"
+        let code = ["Sources/", "Resources/", "scripts/", "testes/", "Package.swift", ".gitignore"]
+        for path in files where code.contains(where: { path.hasPrefix($0) }) {
+            guard let text = RepositoryFiles.text(path) else { continue }
+            for (number, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            where line.lowercased().contains(oldName) {
+                let certificate = line.contains("TelaExtra Dev")
+                let oldApps = path == "scripts/empacotar" && line.contains("antig")
+                #expect(certificate || oldApps, "Nome antigo em \(path):\(number + 1)")
+            }
+        }
+    }
+
     private func fileExtension(_ path: String) -> String {
         (path as NSString).pathExtension.lowercased()
     }

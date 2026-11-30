@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 @Suite("Message framing")
@@ -42,7 +42,7 @@ struct ProtocolFramingTests {
     @Test("The header is magic, version, type and length, big-endian")
     func headerLayout() throws {
         let data = try Message.ping(Ping(sequence: 1, sentAt: 2)).encoded()
-        #expect(Array(data.prefix(4)) == Array("TELA".utf8))
+        #expect(Array(data.prefix(4)) == Array("2DSP".utf8))
         #expect(Array(data[4..<6]) == [0, 1])  // version 1
         #expect(Array(data[6..<8]) == [0, 2])  // ping
         #expect(Array(data[8..<12]) == [0, 0, 0, 12])  // payload length

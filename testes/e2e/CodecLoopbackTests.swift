@@ -2,7 +2,7 @@ import CoreVideo
 import Foundation
 import SyntheticFrames
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// Synthetic frames → the real VideoToolbox encoder (M2) → the real transport on 127.0.0.1 →

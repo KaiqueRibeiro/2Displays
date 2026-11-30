@@ -1,6 +1,6 @@
 import CoreVideo
 import Foundation
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// Stands in for ScreenCaptureKit in the tests and in `session-send`: fictitious code text
 /// (`SyntheticFrameSource`) delivered at the frame rate, in BGRA or 420v. Never the real screen.
@@ -17,7 +17,7 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
 
     private let pool: CVPixelBufferPool
     private let referencePool: CVPixelBufferPool
-    private let queue = DispatchQueue(label: "local.telaextra.tests.capture", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "local.2displays.tests.capture", qos: .userInteractive)
     private let lock = NSLock()
     private var timer: DispatchSourceTimer?
     private var next = 0

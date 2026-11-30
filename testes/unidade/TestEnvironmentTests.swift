@@ -1,17 +1,18 @@
 import Testing
-@testable import TelaExtraKit
+@testable import TwoDisplaysKit
 
 @Suite("TestEnvironment")
 struct TestEnvironmentTests {
     @Test("Recognizes the variable set by scripts/verificar")
     func variable() {
-        #expect(TestEnvironment.isTesting(environment: ["TELAEXTRA_TEST": "1"], loadedImages: []))
-        #expect(!TestEnvironment.isTesting(environment: ["TELAEXTRA_TEST": "0"], loadedImages: []))
+        #expect(TestEnvironment.variable == "TWODISPLAYS_TEST")
+        #expect(TestEnvironment.isTesting(environment: ["TWODISPLAYS_TEST": "1"], loadedImages: []))
+        #expect(!TestEnvironment.isTesting(environment: ["TWODISPLAYS_TEST": "0"], loadedImages: []))
     }
 
     @Test("Recognizes test bundles and test frameworks loaded in the process")
     func loadedImages() {
-        #expect(TestEnvironment.isTesting(environment: [:], loadedImages: ["/x/TelaExtraPackageTests.xctest/Contents/MacOS/TelaExtraPackageTests"]))
+        #expect(TestEnvironment.isTesting(environment: [:], loadedImages: ["/x/2DisplaysPackageTests.xctest/Contents/MacOS/2DisplaysPackageTests"]))
         #expect(TestEnvironment.isTesting(environment: [:], loadedImages: ["/Library/Developer/Frameworks/Testing.framework/Testing"]))
     }
 

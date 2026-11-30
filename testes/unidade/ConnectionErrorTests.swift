@@ -1,6 +1,6 @@
 import Network
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 
 @Suite("How a connection ends")
 struct ConnectionErrorTests {

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import TelaExtraKit
+@testable import TwoDisplaysKit
 import TestSupport
 
 @Suite("Drop policy (before the encoder)")
@@ -171,7 +171,7 @@ struct VideoOfferTests {
     @Test("The apps' hello says the version and the architecture")
     func appHello() {
         let hello = Hello.app(.sender)
-        #expect(hello.probeVersion == TelaExtra.version)
+        #expect(hello.probeVersion == TwoDisplays.version)
         #expect(["arm64", "x86_64"].contains(hello.architecture))
         #expect(hello.system == nil)
     }
@@ -372,7 +372,7 @@ struct SessionReportTests {
 @Suite("Session summaries on disk")
 struct SessionLogTests {
     func temporaryFolder() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-sessoes-\(UUID().uuidString)", isDirectory: true)
+        FileManager.default.temporaryDirectory.appendingPathComponent("2displays-sessoes-\(UUID().uuidString)", isDirectory: true)
     }
 
     func summary(_ reason: String) -> SessionSummary {

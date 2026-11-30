@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 import TestSupport
 
 /// `scripts/empacotar --check` run as a process: it assembles both apps from the debug builds,
@@ -15,7 +15,7 @@ struct AppPackagingTests {
 
     /// Assembles both apps into a temporary folder.
     func assemble() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telaextra-apps-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("2displays-apps-\(UUID().uuidString)", isDirectory: true)
         let result = try ProcessRunner.run(Self.script, ["--check", "--saida", folder.path], timeout: 120)
         try #require(result.exitCode == 0, "empacotar --check: \(result.standardOutput)\n\(result.standardError)")
         return folder
@@ -33,7 +33,7 @@ struct AppPackagingTests {
             let plistData = try Data(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))
             let info = try #require(try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any])
             #expect(AppSelfTest.problems(info: info, app: app) == [], "\(app.bundleName)")
-            #expect(info["CFBundleShortVersionString"] as? String == TelaExtra.version)
+            #expect(info["CFBundleShortVersionString"] as? String == TwoDisplays.version)
 
             let verify = try run("/usr/bin/codesign", ["--verify", "--strict", bundle.path])
             #expect(verify.exitCode == 0, "codesign --verify: \(verify.standardError)")
@@ -48,14 +48,14 @@ struct AppPackagingTests {
     func senderSelfTest() throws {
         let folder = try assemble()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let binary = folder.appendingPathComponent("TelaExtra.app/Contents/MacOS/TelaExtra")
+        let binary = folder.appendingPathComponent("2Displays.app/Contents/MacOS/2Displays")
 
         let selfTest = try ProcessRunner.run(binary, ["--self-test"])
         #expect(selfTest.exitCode == 0, "stdout: \(selfTest.standardOutput)")
         let report = try JSONDecoder().decode(AppSelfTestReport.self, from: Data(selfTest.standardOutput.utf8))
         #expect(report.passed)
-        #expect(report.bundleIdentifier == "local.telaextra.sender")
-        #expect(report.version == TelaExtra.version)
+        #expect(report.bundleIdentifier == "local.2displays.sender")
+        #expect(report.version == TwoDisplays.version)
 
         let refused = try ProcessRunner.run(binary, [])
         #expect(refused.exitCode == 4)
@@ -64,7 +64,7 @@ struct AppPackagingTests {
 
     @Test("Outside its bundle, the self-test fails and says why")
     func bareBinary() throws {
-        let binary = try #require(BuildProducts.executable("TelaExtraSender"))
+        let binary = try #require(BuildProducts.executable("TwoDisplaysSender"))
         let result = try ProcessRunner.run(binary, ["--self-test"])
         #expect(result.exitCode == 3)
         #expect(result.standardOutput.contains("não está rodando de dentro de um .app"))

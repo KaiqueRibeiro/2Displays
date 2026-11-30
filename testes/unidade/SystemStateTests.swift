@@ -1,5 +1,5 @@
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// Fictitious `ifconfig awdl0` outputs, in the format of macOS.
 @Suite("System state (awdl0, Universal Control)")

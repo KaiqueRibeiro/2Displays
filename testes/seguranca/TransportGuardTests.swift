@@ -1,7 +1,7 @@
 import Foundation
 import Network
 import Testing
-import TelaExtraKit
+import TwoDisplaysKit
 
 /// Inside the tests the transport never reaches the home network: no Bonjour, loopback only.
 @Suite("Transport stays on loopback inside the tests")
@@ -37,7 +37,7 @@ struct TransportGuardTests {
 
     @Test("Connecting to a Bonjour endpoint is refused")
     func noBonjourEndpoint() {
-        let endpoint = NWEndpoint.service(name: "TelaExtra sonda", type: TransportPolicy.serviceType, domain: "local.", interface: nil)
+        let endpoint = NWEndpoint.service(name: "2Displays sonda", type: TransportPolicy.serviceType, domain: "local.", interface: nil)
         #expect(throws: TestEnvironmentError.self) {
             try MessageConnection.connect(to: endpoint)
         }

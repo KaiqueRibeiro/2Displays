@@ -5,7 +5,7 @@ import MachO
 /// in the same scratch path).
 public enum BuildProducts {
     /// Overrides the search, for running the tests by hand with another build folder.
-    public static let variable = "TELAEXTRA_PRODUCTS_DIR"
+    public static let variable = "TWODISPLAYS_PRODUCTS_DIR"
 
     public static func directory() -> URL? {
         if let path = ProcessInfo.processInfo.environment[variable] {

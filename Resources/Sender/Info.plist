@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Modelo: o scripts/empacotar troca __VERSION__ e __BUILD__ pela versão de Sources/TelaExtraKit/Version.swift. -->
+<!-- Modelo: o scripts/empacotar troca __VERSION__ e __BUILD__ pela versão de Sources/TwoDisplaysKit/Version.swift. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>local.telaextra.sender</string>
+	<string>local.2displays.sender</string>
 	<key>CFBundleName</key>
-	<string>TelaExtra</string>
+	<string>2Displays</string>
 	<key>CFBundleDisplayName</key>
-	<string>TelaExtra</string>
+	<string>2Displays</string>
 	<key>CFBundleExecutable</key>
-	<string>TelaExtra</string>
+	<string>2Displays</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -30,10 +30,10 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>O TelaExtra usa a rede local para encontrar o iMac e enviar a ele a imagem do monitor virtual.</string>
+	<string>O 2Displays usa a rede local para encontrar o iMac e enviar a ele a imagem do monitor virtual.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_telaextra._tcp</string>
+		<string>_2displays._tcp</string>
 	</array>
 </dict>
 </plist>
