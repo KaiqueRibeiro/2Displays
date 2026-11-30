@@ -5,8 +5,10 @@ import TwoDisplaysKit
 public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
     /// A: one HiDPI mode given in points (DeskPad style).
     /// B: the same plus a 1:1 mode at full pixel size, in case A does not produce the HiDPI mode.
+    /// C: "looks like 2560 × 1440", 5120 × 2880 pixels, plus the 2048 × 1152 mode (#18). The
+    /// capture would shrink it to the iMac's 4096 × 2304 once, on the MacBook (#20).
     public enum Variant: String, Codable, Sendable, CaseIterable {
-        case a, b
+        case a, b, c
     }
 
     public struct Mode: Codable, Equatable, Sendable {
@@ -60,12 +62,19 @@ public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
     public var modes: [Mode]
 
     /// The iMac Retina 4K 21.5" panel: 4096×2304 pixels, "looks like 2048×1152", 60 Hz, Display P3.
+    /// Variant C: the same panel in "looks like 2560 × 1440" (5120 × 2880 pixels).
     public static func standard(variant: Variant = .a) -> VirtualDisplayConfiguration {
-        let pixels = PixelSize(width: 4096, height: 2304)
+        let panel = PixelSize(width: 4096, height: 2304)
+        let pixels = variant == .c ? PixelSize(width: 5120, height: 2880) : panel
         let points = PixelSize(width: pixels.width / 2, height: pixels.height / 2)
         var modes = [Mode(width: UInt32(points.width), height: UInt32(points.height), refreshRate: 60)]
-        if variant == .b {
+        switch variant {
+        case .a:
+            break
+        case .b:
             modes.append(Mode(width: UInt32(pixels.width), height: UInt32(pixels.height), refreshRate: 60))
+        case .c:
+            modes.append(Mode(width: UInt32(panel.width / 2), height: UInt32(panel.height / 2), refreshRate: 60))
         }
         return VirtualDisplayConfiguration(
             variant: variant,

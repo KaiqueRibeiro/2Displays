@@ -28,6 +28,8 @@ public struct SenderStats: Codable, Equatable, Sendable {
         let values = [s.seconds, s.megabits] + [s.captureToEncodedP50, s.captureToArrivalP95, s.captureToDisplayedP50, s.captureToDisplayedP95, s.clockUncertainty].compactMap { $0 }
         try require(values.allSatisfy { $0.isFinite && $0 >= 0 && $0 < 1e9 }, "número inválido")
         try require((interface?.count ?? 0) <= Self.maxInterfaceLength, "interface longa demais")
+        // The sender never sends the screen's changes to the iMac (#18); if they come, they are checked.
+        try require(s.damage?.validate() ?? true, "mudanças da tela fora do esperado")
     }
 }
 

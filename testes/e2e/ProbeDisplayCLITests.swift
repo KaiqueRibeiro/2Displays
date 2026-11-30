@@ -31,12 +31,13 @@ struct ProbeDisplayCLITests {
         #expect(report.targetPixels == PixelSize(width: 4096, height: 2304))
     }
 
-    @Test("--variant b is passed through to the descriptor")
-    func variantB() throws {
-        let result = try ProcessRunner.run(probe(), ["display", "--dry-run", "--variant", "b"])
+    @Test("--variant b and c are passed through to the descriptor", arguments: [VirtualDisplayConfiguration.Variant.b, .c])
+    func variants(_ variant: VirtualDisplayConfiguration.Variant) throws {
+        let result = try ProcessRunner.run(probe(), ["display", "--dry-run", "--variant", variant.rawValue])
         #expect(result.exitCode == 0)
         let report = try JSONDecoder().decode(DryRun.self, from: Data(result.standardOutput.utf8))
-        #expect(report.configuration == .standard(variant: .b))
+        #expect(report.configuration == .standard(variant: variant))
+        #expect(report.targetPoints == VirtualDisplayConfiguration.standard(variant: variant).targetPoints)
     }
 
     @Test("--check is refused inside the tests, and no display appears")
@@ -52,7 +53,7 @@ struct ProbeDisplayCLITests {
 
     @Test("Invalid options are usage errors", arguments: [
         ["display", "--unknown"],
-        ["display", "--variant", "c"],
+        ["display", "--variant", "d"],
         ["display", "--seconds", "0"],
         ["display", "--seconds", "abc"],
         ["display", "--seconds"],

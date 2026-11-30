@@ -69,6 +69,25 @@ public struct SessionReport: Codable, Equatable, Sendable {
     public var longestStutter: Stutter?
     /// The active seconds with the worst p95, worst first (up to five).
     public var worstSeconds: [Stutter]
+    /// What changed on the screen and the check of ScreenCaptureKit's rects (#18); nil in the
+    /// summaries written before, and without rects.
+    public var damage: Damage?
+
+    /// The ranges for the raw lossless bytes of one second (MB/s, BGRA before compression).
+    public static let rawMegabytesEdges: [Double] = [1, 10, 50, 100, 500, 1000]
+
+    public struct Damage: Codable, Equatable, Sendable {
+        public var cell: Int
+        /// The whole session's numbers.
+        public var total: DamageInterval
+        /// "pixels" or "pontos": the reading of the rects that missed fewer changed cells; nil
+        /// before any pair was compared.
+        public var unit: String?
+        /// Per second with the screen changing: the BGRA bytes the lossless mode would have to
+        /// send, before compression, with the right reading (MB/s).
+        public var rawMegabytesPerSecond: Distribution?
+        public var rawMegabytesPerSecondMax: Double?
+    }
 
     public init(_ summary: SessionSummary) {
         let all = summary.intervals ?? []
@@ -119,6 +138,24 @@ public struct SessionReport: Codable, Equatable, Sendable {
             .sorted { ($0.worstP95 ?? 0) > ($1.worstP95 ?? 0) }
             .prefix(5)
             .map { $0 }
+        damage = Self.damage(all)
+    }
+
+    static func damage(_ intervals: [SessionSnapshot]) -> Damage? {
+        let seconds = intervals.compactMap(\.damage)
+        guard !seconds.isEmpty else { return nil }
+        var total = DamageInterval()
+        seconds.forEach { total.add($0) }
+        let unit: String? = total.audited == 0 ? nil : (total.missedAsPixels <= total.missedAsPoints ? "pixels" : "pontos")
+        let cellBytes = Double(DamageAuditor.cell * DamageAuditor.cell * 4)
+        let perSecond = seconds.filter { $0.frames > 0 }.map { second -> Double in
+            Double(unit == "pontos" ? second.cellsAsPoints : second.cellsAsPixels) * cellBytes / 1_000_000
+        }
+        return Damage(
+            cell: DamageAuditor.cell, total: total, unit: unit,
+            rawMegabytesPerSecond: distribution(perSecond, edges: rawMegabytesEdges),
+            rawMegabytesPerSecondMax: perSecond.max()
+        )
     }
 
     /// Whether this second stuttered: frames dropped, or a slow p95.

@@ -83,6 +83,8 @@ public struct NetworkProbeReport: Codable, Equatable, Sendable {
     public var sender: Hello
     public var receiver: Hello?
     public var path: PathInfo?
+    /// "TLS 1.2 · 0xCCAC" with `--tls` (#18); nil on plain TCP and in the reports written before.
+    public var tls: String?
     public var ping: PingResult?
     public var throughput: ThroughputResult?
     public var video: [VideoResult] = []

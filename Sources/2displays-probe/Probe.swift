@@ -20,13 +20,15 @@ enum Probe {
       display                 Cria o monitor virtual e o mantém até Ctrl+C (ou --seconds).
         --check               Confere modos, HiDPI e escala, imprime JSON e encerra.
         --seconds <N>         Tempo com o monitor ligado (padrão do --check: 20).
-        --variant <a|b>       a: modo 2048×1152 em pontos; b: o mesmo + 4096×2304 (padrão: a).
+        --variant <a|b|c>     a: modo 2048×1152 em pontos; b: o mesmo + 4096×2304;
+                              c: "parece 2560×1440" (5120×2880) + 2048×1152 (padrão: a).
         --dry-run             Só imprime o descritor, sem criar nada.
       net-listen              Escuta a sonda de rede (no iMac) e se anuncia no Bonjour.
         --port <N>            Porta TCP (padrão: 47811; 0 escolhe uma livre).
         --no-bonjour          Não se anuncia: o net-run precisa de --host.
         --once                Encerra depois da primeira sessão.
         --seconds <N>         Tempo máximo escutando.
+        --tls                 TLS com a chave pública de medição (o net-run também precisa de --tls).
       net-run                 Mede a rede até o net-listen (no MacBook): ping, vazão e vídeo simulado.
         --host <nome ou IP>   Sem ele, procura o net-listen no Bonjour.
         --port <N>            Porta TCP (padrão: 47811).
@@ -34,6 +36,7 @@ enum Probe {
         --throughput-seconds <N>  Vazão saturada (padrão: 10; 0 pula).
         --video-seconds <N>   Cada carga de vídeo simulado (padrão: 20; 0 pula).
         --video-mbps <lista>  Bitrates do vídeo simulado (padrão: 25,50).
+        --tls                 TLS 1.2 com a chave pública de medição: mede o custo do TLS, não protege nada.
         --json                Relatório em JSON.
       encode                  Codifica quadros sintéticos (no MacBook) e grava os streams.
                               Sem --codec, --mode, --size e --tiles: a matriz inteira da issue #3.
@@ -78,6 +81,13 @@ enum Probe {
       session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
                               Sem arquivo: o mais recente de ~/Library/Caches/2Displays/sessoes.
         --json                A análise em JSON.
+      lossless-bench          Mede o modo sem perdas neste Mac: compressão dos pedaços, volta, GPU (#18).
+        --size <LxA>          Quadros sintéticos desse tamanho (padrão: 4096x2304).
+        --cell <lista>        Tamanhos de pedaço em px (padrão: 64,128,256).
+        --codec <lista>       lz4 e/ou lzfse (padrão: lz4,lzfse).
+        --repeat <N>          Repetições de cada medida (padrão: 5).
+        --threads <N>         Threads comprimindo e descomprimindo (padrão: todos os núcleos).
+        --json                Resultado em JSON.
       overlay-preview         Desenha o overlay do iMac fora da tela, com números fictícios, e grava um PNG.
         --out <arquivo.png>   Onde gravar (fora da pasta do projeto).
         --empty               O overlay antes do primeiro segundo de números.
@@ -113,6 +123,8 @@ enum Probe {
             return SessionReportCommand.run(options)
         case "overlay-preview":
             return OverlayPreviewCommand.run(options)
+        case "lossless-bench":
+            return LosslessBenchCommand.run(options)
         case "version", "--version":
             Output.line("2displays-probe \(version)")
             return ExitCode.ok

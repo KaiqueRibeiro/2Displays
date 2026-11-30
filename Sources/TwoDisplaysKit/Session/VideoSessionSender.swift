@@ -73,6 +73,8 @@ public final class VideoSessionSender: @unchecked Sendable {
     private var wrongSizeReported = false
     /// "Wi-Fi (en0)": sent with the numbers of each second, for the iMac's overlay.
     private var interfaceLabel: String?
+    /// The rects of each frame and their check (#18). Only on the source's queue.
+    private let auditor = DamageAuditor()
 
     /// - Parameter hello: the sender's hello; the offer is filled in from the configuration.
     public init(configuration: Configuration, connection: MessageConnection, hello: Hello) throws {
@@ -192,6 +194,7 @@ public final class VideoSessionSender: @unchecked Sendable {
             recorder.captured()
             recorder.queued(queued)
             recorder.dropped(reason)
+            observeDamage(frame)
         case .encode(let sequence, let keyFrame):
             recorder.captured()
             recorder.queued(queued)
@@ -199,7 +202,13 @@ public final class VideoSessionSender: @unchecked Sendable {
             encoder.submit(PixelBufferBox(frame.buffer), sequence: sequence, forceKeyFrame: keyFrame) { [weak self] result in
                 self?.encoded(result, sequence: sequence, captureTime: captureTime)
             }
+            // After the encoder has it: the occasional byte comparison never delays a frame.
+            observeDamage(frame)
         }
+    }
+
+    private func observeDamage(_ frame: CapturedFrame) {
+        if let damage = auditor.observe(frame) { recorder.damaged(damage) }
     }
 
     private func encoded(_ result: Result<EncodedFrame, Error>, sequence: UInt32, captureTime: UInt64) {
@@ -318,8 +327,11 @@ public final class VideoSessionSender: @unchecked Sendable {
         let (estimate, handler, interface) = lock.withLock { (clock.estimate, onSnapshot, interfaceLabel) }
         let snapshot = recorder.snapshot(queuedBytes: queuedBytes, clock: estimate)
         handler?(snapshot)
-        // The same numbers for the iMac's overlay (#11).
-        connection.send(.senderStats(SenderStats(snapshot: snapshot, interface: interface)))
+        // The same numbers for the iMac's overlay (#11), without the screen's changes, which only
+        // the session summary keeps (#18).
+        var shared = snapshot
+        shared.damage = nil
+        connection.send(.senderStats(SenderStats(snapshot: shared, interface: interface)))
     }
 
     /// Shows or hides the overlay on the receiver (the checkbox in the sender's window, #11).

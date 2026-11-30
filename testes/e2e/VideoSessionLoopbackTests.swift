@@ -211,6 +211,54 @@ struct VideoSessionLoopbackTests {
         #expect(summary.receiverErrors.isEmpty, "\(summary.receiverErrors)")
     }
 
+    @Test("The screen's changes (#18): the audit agrees with the truth, and only the session summary keeps them", arguments: [PixelInput.yuv420v, .bgra])
+    func damageAudit(_ input: PixelInput) async throws {
+        // 60 frames scrolling (the whole frame changes), then 60 still (nothing changes).
+        let capture = SyntheticCaptureSource(width: Self.width, height: Self.height, input: input, frames: 120, reportsDamage: true)
+        let kept = KeptReceiver()
+        let pair = try await LoopbackPair.videoReceiver(options: Self.receiverOptions, onAccept: { kept.receiver = $0 }, onDecoded: { video, receiver in
+            receiver.markDisplayed(sequence: video.sequence, at: MonotonicClock.now())
+        })
+        defer { pair.stop() }
+        let connection = try MessageConnection.connect(host: "127.0.0.1", port: pair.port)
+        let sender = try VideoSessionSender(configuration: configuration(input), connection: connection, hello: FakeSystem.sender())
+        let log = SenderLog()
+        _ = try await sender.start(source: capture, onEnd: { log.ended($0) })
+        let settle = Settle()
+        let deadline = Date().addingTimeInterval(20)
+        while !(capture.delivered >= 120 && settle.elapsed(0.6)) && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let overlay = try #require(kept.receiver).overlayStats()
+        await sender.stop(reason: "fim do teste")
+        let summary = try #require(log.summary)
+
+        var total = DamageInterval()
+        for interval in summary.intervals ?? [] { if let damage = interval.damage { total.add(damage) } }
+        #expect(total.frames == summary.framesCaptured)
+        #expect(total.audited > 0, "nenhum par comparado")
+        #expect(total.changedCells > 0)
+        #expect(total.missedAsPixels == 0, "a auditoria acusou células esquecidas: \(total)")
+        #expect(total.changedWithoutRects == 0, "quadros parados com bytes diferentes: \(total)")
+        #expect(total.emptyFrames > 0)
+        #expect(total.scaleFactor == 2)
+        let report = try #require(SessionReport(summary).damage)
+        #expect(report.unit == "pixels")
+
+        // The iMac's overlay gets the seconds without the screen's changes.
+        #expect(!overlay.sender.isEmpty)
+        #expect(overlay.sender.allSatisfy { $0.snapshot.damage == nil })
+    }
+
+    final class KeptReceiver: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: VideoSessionReceiver?
+        var receiver: VideoSessionReceiver? {
+            get { lock.withLock { kept } }
+            set { lock.withLock { kept = newValue } }
+        }
+    }
+
     /// Counts from the first call: after the last capture, the last reports need a moment to arrive.
     final class Settle {
         private var start: Date?

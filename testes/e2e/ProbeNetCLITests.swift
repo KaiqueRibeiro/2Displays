@@ -39,6 +39,41 @@ struct ProbeNetCLITests {
         #expect(listened.standardOutput.contains("Encerrado: 1 sessão"))
     }
 
+    @Test("With --tls on both sides, the probe runs over TLS 1.2 with the measurement key, and says so")
+    func tls() throws {
+        let listener = try BackgroundProcess(probe(), ["net-listen", "--no-bonjour", "--port", "0", "--once", "--seconds", "30", "--tls"])
+        defer { listener.terminate() }
+        let port = try #require(listener.waitForLine { line -> UInt16? in
+            guard let range = line.range(of: "Escutando na porta ") else { return nil }
+            return UInt16(line[range.upperBound...].prefix { $0.isNumber })
+        }, "net-listen não disse a porta: \(listener.standardError)")
+
+        let run = try ProcessRunner.run(probe(), ["net-run", "--host", "127.0.0.1", "--port", String(port), "--json", "--tls"] + Self.quickRun)
+        #expect(run.exitCode == 0, "stderr: \(run.standardError)")
+        let report = try JSONDecoder().decode(NetworkProbeReport.self, from: Data(run.standardOutput.utf8))
+        #expect(report.passed)
+        #expect(report.tls == "TLS 1.2 · 0xCCAC")
+        #expect((report.throughput?.receiverMegabits ?? 0) > 0)
+        #expect(report.video.first?.framesReceived == report.video.first?.framesSent)
+        _ = listener.waitForExit(timeout: 10)
+    }
+
+    @Test("TLS on one side only: no measurement, a failure (never plain bytes taken for TLS)")
+    func tlsOnOneSide() throws {
+        let listener = try BackgroundProcess(probe(), ["net-listen", "--no-bonjour", "--port", "0", "--seconds", "20", "--tls"])
+        defer { listener.terminate() }
+        let port = try #require(listener.waitForLine { line -> UInt16? in
+            guard let range = line.range(of: "Escutando na porta ") else { return nil }
+            return UInt16(line[range.upperBound...].prefix { $0.isNumber })
+        })
+        let run = try ProcessRunner.run(probe(), ["net-run", "--host", "127.0.0.1", "--port", String(port), "--json"] + Self.quickRun, timeout: 30)
+        #expect(run.exitCode == 3, "stderr: \(run.standardError)")
+        if let report = try? JSONDecoder().decode(NetworkProbeReport.self, from: Data(run.standardOutput.utf8)) {
+            #expect(!report.passed)
+            #expect(report.throughput == nil)
+        }
+    }
+
     @Test("With --once, a connection that closes without a hello does not end the listener")
     func raceLoserDoesNotCount() async throws {
         // Connecting by a Bonjour name races several addresses; the losers close at once.

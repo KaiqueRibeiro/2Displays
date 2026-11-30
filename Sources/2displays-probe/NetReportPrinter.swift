@@ -6,6 +6,7 @@ enum NetReportPrinter {
     static func print(_ report: NetworkProbeReport) {
         Output.line("Sonda de rede \(report.probeVersion) · \(report.startedAt)")
         Output.line("Interface: \(report.path?.label ?? "?")")
+        Output.line("Segurança: \(report.tls ?? "TCP sem TLS")")
         Output.line("Emissor: \(describe(report.sender))")
         if let receiver = report.receiver { Output.line("Receptor: \(describe(receiver))") }
 

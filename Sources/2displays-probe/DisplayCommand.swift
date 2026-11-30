@@ -51,7 +51,7 @@ enum DisplayCommand {
         }
         let variantName = options.value("--variant") ?? "a"
         guard let variant = VirtualDisplayConfiguration.Variant(rawValue: variantName) else {
-            Output.usageError("Variante inválida: \(variantName) (use a ou b)")
+            Output.usageError("Variante inválida: \(variantName) (use a, b ou c)")
             return ExitCode.usage
         }
         let check = options.flag("--check")

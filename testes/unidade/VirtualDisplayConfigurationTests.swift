@@ -31,6 +31,22 @@ struct VirtualDisplayConfigurationTests {
         ])
     }
 
+    @Test("Variant C: \"looks like 2560 × 1440\" on 5120 × 2880 pixels, and the 2048 × 1152 mode too, same panel size")
+    func variantC() {
+        let configuration = VirtualDisplayConfiguration.standard(variant: .c)
+        #expect(configuration.maxPixelsWide == 5120)
+        #expect(configuration.maxPixelsHigh == 2880)
+        #expect(configuration.hiDPI)
+        #expect(configuration.modes == [
+            .init(width: 2560, height: 1440, refreshRate: 60),
+            .init(width: 2048, height: 1152, refreshRate: 60),
+        ])
+        #expect(configuration.targetPoints == PixelSize(width: 2560, height: 1440))
+        #expect(configuration.targetPixels == PixelSize(width: 5120, height: 2880))
+        #expect(configuration.sizeInMillimeters == .init(width: 476, height: 268))
+        #expect(configuration.vendorID == VirtualDisplayConfiguration.standard(variant: .a).vendorID)
+    }
+
     @Test("Display P3 primaries with the D65 white point")
     func primaries() {
         let configuration = VirtualDisplayConfiguration.standard()

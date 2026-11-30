@@ -120,7 +120,19 @@ public final class ScreenCaptureSource: NSObject, VideoFrameSource, SCStreamOutp
         else { return }
         // The time the frame reached the display, not the time it was handed over.
         let captureTime = (info[.displayTime] as? UInt64).map(MonotonicClock.nanoseconds(fromMachTime:)) ?? MonotonicClock.now()
-        handler(CapturedFrame(buffer: buffer, captureTime: captureTime))
+        handler(CapturedFrame(buffer: buffer, captureTime: captureTime, damage: Self.damage(info)))
+    }
+
+    /// What changed since the frame before (#18): the rects as ScreenCaptureKit gives them, and its
+    /// scale. nil when the frame came without the rects.
+    static func damage(_ info: [SCStreamFrameInfo: Any]) -> FrameDamage? {
+        guard let list = info[.dirtyRects] as? [Any] else { return nil }
+        let rects = list.compactMap { item -> CGRect? in
+            guard let dictionary = item as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: dictionary as CFDictionary)
+        }
+        let scale = (info[.scaleFactor] as? NSNumber)?.doubleValue
+        return FrameDamage(rects: rects, scaleFactor: scale)
     }
 
     public func stream(_ stream: SCStream, didStopWithError error: Error) {
