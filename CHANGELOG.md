@@ -4,6 +4,26 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.6.0] · Alpha · 2026-11-30
+
+### Adicionado
+- **Pareamento com código de 6 dígitos** (#10): só o iMac pareado recebe a tela do MacBook.
+  - **No iMac:** a tecla **P** na tela de espera abre o pareamento por 2 minutos. O código aparece grande, com o nome do MacBook que pediu.
+  - **No MacBook:** com um iMac ainda não pareado, o botão é **Parear**. Depois, você digita o código do iMac e clica **Confirmar**.
+  - **Proteção:**
+    - os dois Macs trocam chaves (ECDH P-256) com compromisso antes da revelação, e o código sai dessa troca;
+    - alguém no meio tem uma chance em um milhão por tentativa;
+    - a chave de 256 bits nunca vem do código.
+  - **Limites:** um pareamento por janela, até 3 tentativas, e um par por Mac. Parear de novo substitui o anterior.
+  - **Onde fica a chave:** no Keychain de cada Mac, sem sincronizar com o iCloud. Ela nunca vai para log, mensagem ou resumo.
+- **Sessão cifrada:**
+  - toda sessão usa TLS 1.2 com a chave do pareamento e a suíte `ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256`, que soma uma troca nova por sessão (sigilo futuro);
+  - um MacBook sem a chave não passa do handshake.
+- **Receptor:** a tela de espera diz com qual MacBook ele está pareado.
+
+### Mudado
+- **TLS 1.2, e não 1.3:** o Network.framework não aceita chave pré-compartilhada no TLS 1.3. Os detalhes estão no `NOTES.md`.
+
 ## [0.5.1] · Alpha · 2026-11-30
 
 ### Mudado

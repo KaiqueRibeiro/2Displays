@@ -2,57 +2,58 @@
 
 Só o que está em aberto e só o que a automação não confere: a tela do iMac, os Ajustes do Sistema, o uso no dia a dia. O resultado do `scripts/verificar` vai no PR.
 
-## 0.5.1 · Alpha · O nome 2Displays (#14) · nos dois Macs
+## 0.6.0 · Alpha · Pareamento e sessão cifrada (#10) · nos dois Macs
 
 ### Já conferido
-- **Testes:** todos rodam com os nomes novos. Um teste confere que o nome antigo só ficou no certificado e nas linhas que tratam dos apps antigos.
-- **Builds:** os dois apps compilam em release.
-- **Sessão de teste entre os dois Macs, com a sonda renomeada:**
-  - o MacBook achou o iMac pelo serviço novo, `_2displays._tcp`;
-  - o vídeo passou de ponta a ponta.
-- **Pastas:** já foram trocadas.
-  - **No MacBook:** `~/Library/Caches/2Displays/`, com os resumos das sessões e os arquivos da sonda.
-  - **No iMac:** `~/2Displays/`.
+- **Testes automáticos:** o pareamento inteiro e a sessão cifrada, com o serviço do receptor do app no loopback.
+  - **Pareamento:** o código certo pareia; o errado é recusado; alguém no meio é detectado; fora da janela e depois de 3 tentativas, o iMac recusa.
+  - **Sessão:** um MacBook sem a chave não chega à sessão; a sessão sai em TLS 1.2 com a suíte prevista.
+- **TLS entre os dois Macs, numa prova:** funciona do macOS 27 para o macOS 26.
+- **Tela do código no iMac:** conferida numa imagem gerada fora da tela, com dados fictícios.
 
 ### O que falta
-- Instalar os apps com o nome novo.
-- Dar de novo as permissões do macOS: os apps têm identificadores novos.
-- Ver os nomes novos na tela.
+- Parear de verdade, com o código na tela do iMac.
+- Conferir que, depois, os dois Macs conectam sem parear de novo.
 
 ### Passos
-1. **Fechar os apps antigos e instalar.**
-   1. Encerre o **TelaExtra** no MacBook e o **TelaExtra Receptor** no iMac, com ⌘Q, se estiverem abertos.
+1. **Fechar os apps e instalar.**
+   1. Encerre o **2Displays** no MacBook e o **2Displays Receptor** no iMac, com ⌘Q.
    2. No Terminal do MacBook:
       ```
       cd ~/Desktop/2Displays
       scripts/empacotar
       ```
-   - O fim deve ter estas quatro linhas:
-     - "✓ emissor instalado e conferido";
-     - "✓ o TelaExtra.app antigo foi para o Lixo";
-     - "✓ receptor instalado e conferido no iMac";
-     - "✓ o receptor antigo foi para o Lixo do iMac".
-2. **Abrir o receptor no iMac.**
-   - Abra **2Displays Receptor** (Finder → Pasta Pessoal → Aplicativos).
-   - **Rede Local:** o macOS deve perguntar de novo. Clique **Permitir**.
-   - A tela de espera deve dizer "2Displays Receptor 0.5.1".
-3. **Abrir o emissor no MacBook.**
-   - Abra **2Displays** (Finder → Pasta Pessoal → Aplicativos).
-   - **Rede Local:** clique **Permitir**.
-   - A janela deve se chamar "2Displays", e o nome do iMac deve aparecer em "Receptor".
-4. **Conectar e dar a Gravação de Tela de novo.**
-   1. Clique **Conectar**. O app deve dizer que falta a permissão de Gravação de Tela.
-   2. Em **Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema**, ligue o **2Displays**.
-   3. Se o macOS pedir para encerrar e reabrir o app, aceite. Abra o 2Displays de novo e clique **Conectar**.
-5. **Conferir os nomes e a imagem.**
-   - **No MacBook:** em **Ajustes do Sistema → Monitores**, o monitor novo aparece como **"2Displays"**, no mesmo lugar do arranjo de antes.
-   - **No iMac:** a imagem aparece como antes.
-   - Use um pouco e encerre com **⌘Q** no MacBook.
-6. **Opcional: limpar o que ficou do nome antigo.**
-   - **Permissões:** em Ajustes do Sistema → Privacidade e Segurança, as entradas antigas "TelaExtra" (Gravação de Tela no MacBook e Rede Local nos dois) podem ser removidas ou desligadas.
-   - **Lixo do MacBook:** os apps antigos e a pasta antiga de caches (`TelaExtra`, 2,3 GB de builds que já foram refeitos). Pode esvaziar quando quiser.
-   - **Lixo do iMac:** o app antigo e o executável antigo da sonda.
-7. **Me diga:**
+   - O fim deve ser "✓ emissor instalado e conferido" e "✓ receptor instalado e conferido no iMac".
+2. **Abrir os dois apps.**
+   - **No iMac:** abra o **2Displays Receptor**. A tela de espera deve dizer "Nenhum MacBook pareado ainda: aperte P para parear."
+   - **No MacBook:** abra o **2Displays** e escolha o iMac. O botão deve dizer **Parear**, e não Conectar.
+3. **Parear com a janela fechada.**
+   - Clique **Parear** sem mexer no iMac.
+   - O MacBook deve dizer "No iMac, aperte P na tela do 2Displays Receptor para abrir o pareamento…".
+4. **Abrir o pareamento e errar o código de propósito.**
+   1. **No iMac:** aperte **P**. Deve aparecer "Pareamento aberto por 2 minutos".
+   2. **No MacBook:** clique **Parear**.
+      - **No iMac:** aparece um código grande de 6 dígitos, com "Digite este código no 2Displays do “<seu MacBook>”."
+      - **No MacBook:** aparece o campo "Código do iMac".
+   3. Digite um código **diferente** do que está no iMac e clique **Confirmar**.
+      - **No MacBook:** "O código não confere com o do iMac, e o pareamento foi cancelado…".
+      - **No iMac:** "O pareamento não deu certo… O pareamento continua aberto: tente de novo no MacBook."
+5. **Parear de verdade.**
+   1. No MacBook, clique **Parear** de novo. O iMac mostra um código **novo**.
+   2. Digite esse código e clique **Confirmar**.
+      - **No MacBook:** "Pareado com “<seu iMac>”. Agora clique Conectar." O botão passa a dizer **Conectar**.
+      - **No iMac:** "Pareado com “<seu MacBook>”."
+   - Se o macOS perguntar sobre o Keychain (as chaves), clique **Sempre Permitir** e me diga que perguntou.
+6. **Conectar e usar.**
+   - Clique **Conectar**. Deve funcionar como na 0.5.1, agora cifrado. Use uns minutos.
+   - Encerre o 2Displays com **⌘Q**.
+7. **Abrir de novo, sem parear.**
+   - Feche e abra os dois apps.
+   - **No iMac:** a tela de espera diz "Pareado com “<seu MacBook>”".
+   - **No MacBook:** o botão já diz **Conectar**. Conecte, confira a imagem e encerre.
+8. **Me diga:**
    - se cada passo deu o esperado;
-   - se o arranjo das telas continuou o mesmo;
-   - o texto exato de qualquer mensagem diferente.
+   - o texto exato de qualquer mensagem diferente;
+   - se notou alguma diferença na imagem ou no atraso em relação à 0.5.1.
+
+   Os números saem dos resumos das sessões em `~/Library/Caches/2Displays/sessoes/`, e eu os comparo com os da 0.5.0.

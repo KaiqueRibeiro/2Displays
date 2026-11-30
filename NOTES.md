@@ -47,6 +47,11 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O resumo é gravado no próprio fim da sessão, antes de o app responder ao ⌘Q | Antes, a gravação dependia da ordem de duas tarefas na thread principal, e o app podia fechar antes de gravar. |
 | 2026-11-30 | O `scripts/empacotar` recusa instalar (código 5) com o emissor aberto no MacBook ou o receptor aberto no iMac, antes de compilar | Instalando por cima, o processo aberto continua com o código anterior. Na rodada 3 do #9, a sessão usou o emissor antigo sem ninguém perceber. |
 | 2026-11-30 | Um reset vindo do outro lado (`ECONNRESET`) é o outro lado fechando, como o fechamento normal | Confirmações, pongs e relatórios não param. Quem fecha com mensagens ainda por ler manda um reset em vez do fechamento normal, e encerrar o app também. Num teste de 8 rodadas, 4 terminaram assim, e o iMac mostraria "erro de rede" depois de um **Desconectar**. Esperar o fechamento educado não resolveria o ⌘Q, em que o app sai na hora. |
+| 2026-11-30 | A sessão dos apps usa TLS 1.2 com a chave do pareamento e só a suíte `ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256` (0xCCAC), no lugar do TLS 1.3 previsto (#10) | O Network.framework não faz o handshake do TLS 1.3 com chave pré-compartilhada (-9858). A suíte 0xCCAC soma um ECDHE por sessão: uma chave que vaze depois não abre sessões gravadas. Medido em "Números". |
+| 2026-11-30 | Pareamento: troca ECDH P-256 com compromisso (o MacBook manda H(chave ‖ nonce) antes de ver a chave do iMac); o código de 6 dígitos e a chave saem do segredo por HKDF, com a transcrição inteira como sal; provas HMAC no fim | Sem o compromisso, quem ficasse no meio poderia gerar chaves até achar códigos iguais nos dois lados. Com ele, cada tentativa tem 1 chance em 10⁶. A chave nunca vem do código, então quem só escuta não aprende nada. |
+| 2026-11-30 | O iMac só aceita parear depois que o dono aperta P: 2 minutos, uma tentativa de cada vez, até 3, e um pareamento | O código protege o MacBook (ele fala com o iMac que mostra o código), mas qualquer aparelho da rede também o calcularia. A janela impede outro aparelho de parear com o iMac fora desse momento. |
+| 2026-11-30 | Um par por Mac. Parear de novo substitui o anterior, e a escuta de vídeo volta na mesma porta com a chave nova | Uma tela, um MacBook. Desfazer o pareamento pela janela fica para a Fase 3. |
+| 2026-11-30 | A chave fica no Keychain de login de cada Mac (`local.2displays.pairing`), sem sincronizar com o iCloud. O identificador do Mac (`local.2displays.device`) fica junto e vai no TXT do Bonjour do receptor | O app que grava o item o lê sem perguntar (a identidade estável do "TelaExtra Dev" mantém isso entre builds). O identificador não é segredo e liga o receptor anunciado à chave guardada. Os testes usam um cofre em memória, e o Keychain real é recusado neles. |
 | 2026-11-30 | O app passa a se chamar 2Displays (0.5.1, #14) em tudo, menos no certificado "TelaExtra Dev". No Swift, os nomes são `TwoDisplays…`; o Bonjour é `_2displays._tcp`, e o magic do protocolo, `2DSP`. As pastas são `~/Library/Caches/2Displays/` e `~/2Displays/` no iMac | Pedido do dono: o mesmo nome do repositório e da pasta. Um nome no Swift não pode começar com número. O certificado só aparece na assinatura, e trocá-lo pediria um certificado novo. As entradas anteriores deste arquivo guardam os nomes e os caminhos da época. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
@@ -70,6 +75,24 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-30 · TLS com chave pré-compartilhada no Network.framework (#10)
+
+- **Como foi medido:** com um programa de prova fora do projeto (no scratchpad), usando uma chave aleatória feita só para o teste.
+- **Versões:** MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0.
+- **No loopback do MacBook:**
+
+  | Configuração | Resultado |
+  |---|---|
+  | TLS 1.3 com PSK | falha no handshake (-9858), com a chave certa ou errada |
+  | TLS 1.2 `PSK_WITH_AES_128_GCM_SHA256` (0x00A8) | conecta; chave errada: "bad MAC" (-9820) |
+  | TLS 1.2 `ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256` (0xCCAC) | conecta |
+  | TLS 1.2 `ECDHE_PSK_WITH_AES_128_CBC_SHA` e `_AES_256_CBC_SHA` | conectam (CBC: não usados) |
+
+- **Entre os dois Macs:** o iMac escutou com a suíte 0xCCAC, e o handshake com o MacBook funcionou.
+  - **Volume:** o MacBook, pelo Wi-Fi, mandou dados cifrados por 30 s, o limite do programa de prova. O iMac recebeu cerca de 208 MB, pelo menos uns 55 Mbit/s, o dobro dos 25 Mbit/s do vídeo.
+  - **Vazão:** a vazão máxima com TLS não foi medida. Fica para antes do modo sem perdas da Fase 2, que pede muito mais banda.
+- **Nos testes do app:** a sessão negocia TLS 1.2 (0x0303) com a suíte 0xCCAC, e os quadros decodificam como antes.
 
 ### 2026-11-30 · Rodada 4: os três modos do iMac, já com o registro por segundo (#9)
 
@@ -389,6 +412,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Com o iMac no cabo:** os descartes caem para 0,9%. Os 32% caem para 2–6% quando o Wi-Fi do MacBook também está calmo (rodada 4). Com o MacBook também no cabo, a variação que sobra deve sumir.
   - **Como fica a imagem:** sempre a mais recente, mas o movimento pode parecer aos saltos.
   - **O que pode resolver:** a medição sem `awdl0` e por cabo (#6) e o ajuste fino da Fase 2.
+- **O pareamento não protege o iMac de outro aparelho durante a janela (#10):** quem estiver na rede enquanto a janela está aberta pode parear com o iMac e mostrar imagens nele, mas não pode ver a tela do MacBook. A janela é curta (2 minutos), aceita um pareamento só, e o iMac mostra com qual MacBook ficou pareado.
 - **Permissões do macOS no primeiro uso:**
   - **No MacBook:** a Gravação de Tela, e o app precisa ser aberto de novo depois de recebê-la.
   - **Nos dois Macs:** a Rede Local.
