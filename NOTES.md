@@ -41,6 +41,10 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-29 | O emissor só conecta ao receptor escolhido pelo nome na janela, e nunca a dois com o mesmo nome | Até o pareamento (#10), qualquer aparelho da rede pode se anunciar como receptor. |
 | 2026-11-29 | O receptor mostra o quadro mais novo a cada vsync (display link) e informa ao emissor quando ele chegou à tela | O atraso medido vai da captura (o horário em que o quadro chegou ao monitor virtual, dado pelo ScreenCaptureKit) até a tela do iMac. |
 | 2026-11-29 | O resumo de cada sessão do app vai para `~/Library/Caches/TelaExtra/sessoes/` em JSON | Os números da tela real saem do uso, não de um teste à parte. Fica fora do projeto, como os streams. |
+| 2026-11-30 | O resumo de cada sessão guarda também cada segundo (os números da janela do emissor), e o `telaextra-probe session-report` lê o resumo: a faixa mais frequente do atraso, a distribuição e os segundos com travada | Na rodada do roteiro, não deu para acompanhar a linha que muda a cada segundo. Lidos depois, os segundos respondem à mesma pergunta sem ninguém olhar a janela. |
+| 2026-11-30 | Um segundo "trava" quando teve descarte antes do codificador ou p95 da captura à tela acima de 150 ms | Os dois são o que o dono vê como salto: quadros que nunca saem, ou uma imagem que chega bem depois. 150 ms é mais que o dobro do p50 medido. |
+| 2026-11-30 | O receptor relata a cada 0,5 s, e o emissor fecha o segundo a cada 1 s | Com os dois em 1 s, os relógios se desencontram: numa sessão de 31 s, 6 segundos ficaram sem relatório. Com 0,5 s, nenhum. |
+| 2026-11-30 | O resumo é gravado no próprio fim da sessão, antes de o app responder ao ⌘Q | Antes, a gravação dependia da ordem de duas tarefas na thread principal, e o app podia fechar antes de gravar. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -55,6 +59,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
      - O H.264 em 4096×2304 nem codifica no M2.
 2. **Texto colorido com o 4:2:0.** O HEVC Main borra o realce de sintaxe. O iMac não decodifica HEVC 4:4:4 por hardware (Kaby Lake e Polaris não têm RExt). A nitidez vem do modo sem perdas da Fase 2.
 3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". Desde o #9, o receptor confere o modo a cada sessão e mostra um aviso no iMac quando ele é outro.
+   - **Na primeira sessão real (2026-11-30):** o iMac estava em "parece 2304 × 1296" (4608 × 2592 de fundo, reduzido para o painel). O receptor registrou "1:1 false", e a imagem foi redimensionada duas vezes.
 4. **Cor.** O monitor virtual usa primárias Display P3/D65, iguais às do painel do iMac, e o receptor não faz conversão de cor. Essa é a condição para o critério pixel a pixel da Fase 2.
 5. **API privada `CGVirtualDisplay`.** Pode mudar a cada atualização do macOS. Plano B: adaptador HDMI "dummy" (o Air M2 aceita um só monitor externo físico).
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
@@ -62,6 +67,57 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-30 · Primeira sessão real do app (#9)
+
+- **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; apps 0.5.0 da branch do #9, antes do registro por segundo.
+- **Condições:**
+  - 10 minutos (603 s) de uso com janelas de verdade, pelo Wi-Fi 5 GHz (`en0` no MacBook), encerrados com **Desconectar**.
+  - O iMac em **"parece 2304 × 1296"**, e não no 1:1: a imagem foi redimensionada.
+  - O estado do `awdl0` e do Controle Universal não ficou no resumo do app.
+- **Quadros:**
+  - **Capturados:** 21.586, uns 36 por segundo na média. Com a tela parada, o ScreenCaptureKit não entrega quadro.
+  - **Enviados:** 17.670.
+  - **Descartados antes do codificador:** 3.915, **todos pela rede** (18% dos capturados). Nenhum pelo codificador ocupado.
+  - **Decodificados:** 17.616, por hardware e sem erro, com 1 keyframe e nenhum pedido de keyframe.
+  - **Na tela:** 11.948 dos 17.606 relatados (68%).
+- **Bitrate:** 12,2 Mbps na média; maior fila sem confirmação, 788 KiB.
+- **Tempos:**
+
+  | Da captura até… | ms |
+  |---|---|
+  | a saída do codificador | mín −1,3 · p50 13,5 · p95 20,6 · p99 21,7 · máx 197 |
+  | a chegada no iMac | mín 2,4 · p50 22 · p95 230 · p99 403 · máx 960 |
+  | o quadro decodificado | mín 6,7 · p50 28 · p95 237 · p99 411 · máx 965 |
+  | **o quadro na tela** | **mín 41 · p50 65 · p95 244 · p99 424 · máx 1002** |
+
+  - **Da chegada à saída do decodificador** (relógio do iMac): p50 4,8 · p95 22 · máx 241 ms.
+  - **Relógio:** erro de até 1,4 ms.
+- **Leitura:**
+  - **Codificação:** a tela real codifica mais rápido que os quadros sintéticos (p50 13,5 contra 18–25 ms), porque a área que muda costuma ser pequena.
+  - **Mínimo negativo:** o horário de captura do ScreenCaptureKit é o do vsync do monitor virtual, que às vezes cai pouco depois de o quadro já estar pronto.
+  - **Da decodificação à tela:** vão uns 37 ms no p50 (65 − 28), entre a espera do vsync, a fila da `CAMetalLayer` e a composição do macOS. É o primeiro alvo do ajuste fino da Fase 2.
+  - **Rede:** os picos do Wi-Fi mandam nos p95 (230 ms até a chegada) e nos 18% descartados.
+  - **No uso:** o dono notou só as travadas já esperadas.
+- **Por segundo:** este resumo é de antes do registro e não tem os segundos. As próximas sessões têm, e o `scripts/probe session-report` mostra a análise.
+
+### 2026-11-30 · Sessões sintéticas com o registro por segundo (#9)
+
+- **Condições:**
+  - `session-listen` no iMac e `session-send --seconds 30` no MacBook: quadros sintéticos 4096×2304 em 420v, HEVC a 25 Mbps.
+  - O iMac desenha fora da tela.
+  - Wi-Fi 5 GHz, com o `awdl0` ativo e o processo `UniversalControl` rodando nos dois Macs.
+- **Primeira rodada,** com o receptor relatando a cada 1 s: 6 dos 31 segundos ficaram sem relatório. Daí a decisão dos 0,5 s.
+- **Segunda rodada,** com o receptor relatando a cada 0,5 s:
+  - **Quadros:** 1.800 capturados, 1.797 enviados e decodificados; 3 descartados, todos no primeiro segundo, depois do keyframe.
+  - **Na tela:** 75% dos que chegaram ao iMac.
+  - **Captura → tela:** mín 31 · p50 49 · p95 86 · p99 121 · máx 345 ms.
+  - **Por segundo (`session-report`):**
+    - **p50 do segundo:** o mais frequente é 50–75 ms (52% dos segundos), com mediana de 50 ms.
+    - **p95 do segundo:** o mais frequente é 50–75 ms (58%), com mediana de 73 ms.
+    - **Travadas:** só 1 segundo travou, o do keyframe inicial.
+  - **Captura → chegada ao iMac:** o p50 é de 23 ms, mas o p95 de cada segundo ficou em 75–100 ms em 84% dos segundos (96% na primeira rodada). Ou seja, quase todo segundo tem um pico do Wi-Fi de uns 80 ms, como o ritmo de cerca de 2 picos por segundo medido no #2.
+- **Comparação com 29/11:** o Wi-Fi estava mais calmo que na sessão sintética daquele dia: p95 até a chegada de 85 ms, contra 224 ms.
 
 ### 2026-11-29 · Caminho de vídeo da Fase 1 (#9)
 
@@ -110,7 +166,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
     - Os picos do `awdl0` (#2) continuam mandando nos p95.
     - A política de descarte faz o que deve: depois de um pico, vão os quadros novos, não os velhos.
     - Suavizar as rajadas (com um buffer, ao custo de atraso) ou tirar o Wi-Fi do caminho fica para o #6 e a Fase 2.
-- **Com a tela real:** os números saem do resumo das sessões do app (`~/Library/Caches/TelaExtra/sessoes/`), depois do roteiro da 0.5.0.
+- **Com a tela real:** veja "2026-11-30 · Primeira sessão real do app".
 
 ### 2026-11-29 · Codificação no M2 e decodificação no iMac (#3)
 
@@ -261,7 +317,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 ## Problemas conhecidos
 
 - **Quadros pulados pelo Wi-Fi (#9):**
-  - **O que acontece:** depois de cada pico, os quadros chegam em rajada. O receptor mostra só o mais novo de cada vsync, então uma parte dos quadros decodificados nunca aparece; na medição sintética, 39%.
+  - **O que acontece:** depois de cada pico, os quadros chegam em rajada. O receptor mostra só o mais novo de cada vsync, então uma parte dos quadros decodificados nunca aparece: 39% na medição sintética de 29/11 e 32% na primeira sessão real. Nessa sessão, outros 18% dos quadros capturados foram descartados antes do codificador, pela rede.
   - **Como fica a imagem:** sempre a mais recente, mas o movimento pode parecer aos saltos.
   - **O que pode resolver:** a medição sem `awdl0` e por cabo (#6) e o ajuste fino da Fase 2.
 - **Permissões do macOS no primeiro uso:**

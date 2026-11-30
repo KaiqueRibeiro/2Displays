@@ -58,7 +58,10 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 - **Sessão dos apps entre os dois Macs, sem tocar nas telas:**
   1. `scripts/imac session-listen --once --seconds 120` em segundo plano;
   2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`.
-- **Sessões reais do app:** o emissor salva o resumo de cada uma em `~/Library/Caches/TelaExtra/sessoes/`; os números vão para o `NOTES.md`.
+- **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/TelaExtra/sessoes/`.
+  - `scripts/probe session-report` analisa o resumo mais recente; com `scripts/probe session-report <arquivo>`, um resumo dado (também os do `session-send --json`).
+  - A análise traz o total, o atraso mais frequente segundo a segundo e as travadas. Os números vão para o `NOTES.md`.
+  - O dono não precisa anotar números durante a sessão.
 
 - **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
 - **Build do VS Code:**
