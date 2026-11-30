@@ -93,6 +93,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
   - O `TestEnvironment` reconhece o teste pela variável `TWODISPLAYS_TEST=1` e pelo Swift Testing ou XCTest carregados no processo.
 - **Dados fictícios:** os textos e as imagens dos testes são gerados ou inventados. Prints da tela real nunca entram no repositório.
 - **Prints de tela:** quando houver tela (overlay, menu, aviso), confira com imagens geradas fora da tela (offscreen) com dados fictícios, salvas no scratchpad da sessão, antes de mandar o roteiro.
+  - **Painel de estatísticas do iMac:** `scripts/probe overlay-preview --out <scratchpad>/overlay.png` (e `--empty`, antes do primeiro segundo de números).
 
 ## Fluxo de trabalho
 

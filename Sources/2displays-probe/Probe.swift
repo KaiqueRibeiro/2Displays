@@ -78,6 +78,9 @@ enum Probe {
       session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
                               Sem arquivo: o mais recente de ~/Library/Caches/2Displays/sessoes.
         --json                A análise em JSON.
+      overlay-preview         Desenha o overlay do iMac fora da tela, com números fictícios, e grava um PNG.
+        --out <arquivo.png>   Onde gravar (fora da pasta do projeto).
+        --empty               O overlay antes do primeiro segundo de números.
       version                 Mostra a versão.
     """
 
@@ -108,6 +111,8 @@ enum Probe {
             return SessionCommands.send(options)
         case "session-report":
             return SessionReportCommand.run(options)
+        case "overlay-preview":
+            return OverlayPreviewCommand.run(options)
         case "version", "--version":
             Output.line("2displays-probe \(version)")
             return ExitCode.ok

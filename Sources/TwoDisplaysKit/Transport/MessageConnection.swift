@@ -27,8 +27,11 @@ public enum ConnectionError: Error, Equatable, Sendable, CustomStringConvertible
     /// How a network error ends an open connection. A reset by the peer is the peer closing: a Mac
     /// that closes with messages of the other side still unread (frame acks, pongs and reports
     /// never stop) sends a reset instead of a clean close, and quitting the app does the same.
+    /// A broken pipe is the same close seen by a write instead of a read: this side was still
+    /// sending (an ack, a report) when the peer's close arrived. A link that fails gives a timeout
+    /// or an unreachable network instead.
     public static func closing(_ error: NWError) -> ConnectionError {
-        if case .posix(.ECONNRESET) = error { return .peerClosed }
+        if case .posix(let code) = error, code == .ECONNRESET || code == .EPIPE { return .peerClosed }
         return .network(String(describing: error))
     }
 }

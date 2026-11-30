@@ -15,6 +15,8 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
     private var codeSent = false
     private let status = NSTextField(wrappingLabelWithString: "")
     private let stats = NSTextField(labelWithString: "")
+    /// Shows the overlay on the iMac (#11); S on the iMac does the same there.
+    private let overlayBox = NSButton(checkboxWithTitle: "Estatísticas no iMac", target: nil, action: nil)
     private var names: [String] = []
     private var chosen: String?
     private let log = Log.logger("app")
@@ -67,8 +69,11 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
         note.textColor = .tertiaryLabelColor
         note.preferredMaxLayoutWidth = 520
         let quit = NSButton(title: "Sair", target: NSApp, action: #selector(NSApplication.terminate(_:)))
+        overlayBox.target = self
+        overlayBox.action = #selector(overlayChanged(_:))
+        overlayBox.toolTip = "Mostra os números de cada segundo num painel no canto da tela do iMac. No iMac, a tecla S faz o mesmo."
 
-        let stack = NSStackView(views: [title, row, codeRow, status, stats, note, quit])
+        let stack = NSStackView(views: [title, row, codeRow, status, stats, overlayBox, note, quit])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -86,6 +91,7 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
             stats: { [weak self] text in self?.stats.stringValue = text }
         ))
         self.controller = controller
+        overlayBox.state = controller.overlayOnIMac ? .on : .off
         showReceivers([])
         status.stringValue = "Escolha o iMac na lista. Na primeira vez, clique Parear; depois, Conectar."
         controller.startWatching()
@@ -132,6 +138,10 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
                 await controller.disconnect()
             }
         }
+    }
+
+    @objc private func overlayChanged(_ sender: NSButton) {
+        controller?.setOverlay(sender.state == .on)
     }
 
     /// Each keystroke in the code field: the iMac's form, and the pairing at the sixth digit.

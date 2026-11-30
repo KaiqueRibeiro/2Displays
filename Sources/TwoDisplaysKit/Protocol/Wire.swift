@@ -30,10 +30,15 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
     // Pairing (#10): the key exchange and its confirmation, on the receiver's pairing listener.
     case pairing = 32
 
+    // The overlay (#11): the sender's numbers of each second, and show/hide from the MacBook.
+    case senderStats = 33
+    case overlay = 34
+
     /// The largest payload accepted for this type.
     public var maximumPayload: UInt32 {
         switch self {
-        case .hello, .pairing: 4 * 1024
+        case .hello, .pairing, .senderStats: 4 * 1024
+        case .overlay: 256
         case .ping, .pong, .keyframeRequest, .frameAck: 64
         case .stats: 1024 * 1024
         case .probeData: 4 * 1024 * 1024

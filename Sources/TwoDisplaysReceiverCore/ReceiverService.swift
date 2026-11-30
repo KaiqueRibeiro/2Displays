@@ -24,19 +24,23 @@ public final class ReceiverService: @unchecked Sendable {
         public var pairingCode: @MainActor @Sendable (String, PairingIdentity) -> Void
         /// An attempt ended: the new pairing, or why not.
         public var pairingEnded: @MainActor @Sendable (Result<PairedPeer, PairingError>) -> Void
+        /// The MacBook asked to show (true) or hide the overlay (#11).
+        public var overlay: @MainActor @Sendable (Bool) -> Void
 
         public init(
             started: @escaping @MainActor @Sendable (VideoOffer, Hello, VideoSessionReceiver) -> Void,
             ended: @escaping @MainActor @Sendable (VideoSessionReceiver.Summary) -> Void,
             pairingWindow: @escaping @MainActor @Sendable (Bool) -> Void = { _ in },
             pairingCode: @escaping @MainActor @Sendable (String, PairingIdentity) -> Void = { _, _ in },
-            pairingEnded: @escaping @MainActor @Sendable (Result<PairedPeer, PairingError>) -> Void = { _ in }
+            pairingEnded: @escaping @MainActor @Sendable (Result<PairedPeer, PairingError>) -> Void = { _ in },
+            overlay: @escaping @MainActor @Sendable (Bool) -> Void = { _ in }
         ) {
             self.started = started
             self.ended = ended
             self.pairingWindow = pairingWindow
             self.pairingCode = pairingCode
             self.pairingEnded = pairingEnded
+            self.overlay = overlay
         }
     }
 
@@ -180,6 +184,7 @@ public final class ReceiverService: @unchecked Sendable {
                 guard let receiver = box.receiver else { return }
                 Task { @MainActor in callbacks.started(offer, peer, receiver) }
             },
+            onOverlay: { show in Task { @MainActor in callbacks.overlay(show) } },
             onDecoded: { decoded in frames.put(decoded) }
         )
         box.receiver = receiver

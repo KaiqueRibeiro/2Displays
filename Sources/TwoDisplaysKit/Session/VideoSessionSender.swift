@@ -71,6 +71,8 @@ public final class VideoSessionSender: @unchecked Sendable {
     private var onSnapshot: (@Sendable (SessionSnapshot) -> Void)?
     private var onEnd: (@Sendable (SessionSummary) -> Void)?
     private var wrongSizeReported = false
+    /// "Wi-Fi (en0)": sent with the numbers of each second, for the iMac's overlay.
+    private var interfaceLabel: String?
 
     /// - Parameter hello: the sender's hello; the offer is filled in from the configuration.
     public init(configuration: Configuration, connection: MessageConnection, hello: Hello) throws {
@@ -244,6 +246,7 @@ public final class VideoSessionSender: @unchecked Sendable {
         switch event {
         case .ready(let path):
             recorder.set { $0.path = path }
+            lock.withLock { interfaceLabel = path.label }
             connection.send(.hello(hello))
         case .message(.hello(let reply), _):
             resumeWaiter(.success(reply))
@@ -312,8 +315,17 @@ public final class VideoSessionSender: @unchecked Sendable {
     }
 
     private func snapshotTick() {
-        let (estimate, handler) = lock.withLock { (clock.estimate, onSnapshot) }
-        handler?(recorder.snapshot(queuedBytes: queuedBytes, clock: estimate))
+        let (estimate, handler, interface) = lock.withLock { (clock.estimate, onSnapshot, interfaceLabel) }
+        let snapshot = recorder.snapshot(queuedBytes: queuedBytes, clock: estimate)
+        handler?(snapshot)
+        // The same numbers for the iMac's overlay (#11).
+        connection.send(.senderStats(SenderStats(snapshot: snapshot, interface: interface)))
+    }
+
+    /// Shows or hides the overlay on the receiver (the checkbox in the sender's window, #11).
+    public func setOverlay(_ show: Bool) {
+        guard isRunning else { return }
+        connection.send(.overlay(OverlayCommand(show: show)))
     }
 
     /// Ends once: timers, connection, source; then `onEnd` with the summary.

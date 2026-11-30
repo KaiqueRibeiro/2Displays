@@ -4,6 +4,29 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.7.0] · Alpha · 2026-11-30
+
+### Adicionado
+- **Painel de estatísticas no iMac** (#11): uma caixa escura no canto superior esquerdo, por cima do vídeo, com os números de cada segundo:
+  - **quadros por segundo** capturados e enviados no MacBook, recebidos, decodificados e mostrados no iMac;
+  - **bitrate;**
+  - **tempos:** codificar, decodificar, até chegar ao iMac (p95) e até a tela (p50 e p95);
+  - **descartes e keyframes;**
+  - **a rede em uso** ("Wi-Fi (en0)", "cabo (en5)").
+  - Cada linha mostra o último segundo e o máximo dos últimos 5 s, para os picos do Wi-Fi aparecerem.
+  - **Como ligar:**
+    - a tecla **S** no iMac, durante a conexão;
+    - ou a caixa **Estatísticas no iMac** na janela do MacBook, que fica lembrada entre as aberturas do app.
+  - **A imagem do vídeo não muda:** o painel é uma camada à parte, e o macOS junta as duas na saída.
+  - **Sem dado pessoal:** só números e o tipo de rede. Nada de nomes nem de endereços.
+- **Protocolo:** o MacBook manda os números de cada segundo ao iMac (`senderStats`) e o pedido de mostrar ou esconder o painel (`overlay`). O iMac confere os números e só aceita as duas mensagens dentro de uma sessão.
+- **Resumo da sessão:** cada segundo passa a contar os keyframes enviados.
+- **Sonda:** `overlay-preview` desenha o painel fora da tela, com números fictícios, sobre um quadro sintético de código, e grava um PNG.
+- **Posição do painel:** fica abaixo da barra de menus do MacBook, que aparece no vídeo, em qualquer modo de tela do iMac.
+
+### Corrigido
+- **Desconectar no MacBook:** às vezes, o iMac mostrava "Conexão encerrada: erro de rede: Broken pipe" em vez de "Conexão encerrada pelo MacBook.". Era o mesmo fechamento normal, visto quando o iMac ainda mandava uma confirmação.
+
 ## [0.6.0] · Alpha · 2026-11-30
 
 ### Adicionado

@@ -76,7 +76,8 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
             ended: { [weak self] summary in self?.sessionEnded(summary) },
             pairingWindow: { [weak self] open in self?.pairingWindow(open) },
             pairingCode: { [weak self] code, sender in self?.root?.showPairingCode(PairingCrypto.displayed(code), from: sender.name) },
-            pairingEnded: { [weak self] result in self?.pairingEnded(result) }
+            pairingEnded: { [weak self] result in self?.pairingEnded(result) },
+            overlay: { [weak self] show in self?.root?.setOverlay(show) }
         ))
         self.service = service
         name = Host.current().localizedName ?? "iMac"
@@ -175,12 +176,23 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The video under the waiting screen and the warning banner. Esc leaves full screen.
+/// The video under the waiting screen, the warning banner and the overlay (#11). Esc leaves full
+/// screen; S shows or hides the overlay during a session.
 final class ReceiverRootView: NSView {
+    /// How often the overlay's numbers are refreshed.
+    static let overlayRefresh = 0.5
+
     private let video: VideoView?
     private let waiting = WaitingView()
     private let banner = NSTextField(wrappingLabelWithString: "")
     private var bannerTimer: Timer?
+    private let overlay = StatsOverlayView()
+    /// The overlay is wanted (S or the MacBook); it shows only over a session's video.
+    private var overlayWanted = false
+    private var overlayTimer: Timer?
+    private weak var receiver: VideoSessionReceiver?
+    /// The session's video, for the overlay to stay below the MacBook's menu bar in it.
+    private var videoSize: PixelSize?
 
     init(frame: NSRect, renderer: MetalRenderer?) {
         video = renderer.map { VideoView(frame: frame, renderer: $0) }
@@ -212,6 +224,9 @@ final class ReceiverRootView: NSView {
             banner.topAnchor.constraint(equalTo: topAnchor, constant: 24),
             banner.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.8),
         ])
+
+        overlay.isHidden = true
+        overlay.pin(to: self)
     }
 
     required init?(coder: NSCoder) {
@@ -224,13 +239,56 @@ final class ReceiverRootView: NSView {
     var onPairKey: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        let key = event.charactersIgnoringModifiers?.lowercased()
         if event.keyCode == 53, let window, window.styleMask.contains(.fullScreen) {  // Esc
             window.toggleFullScreen(nil)
-        } else if event.charactersIgnoringModifiers?.lowercased() == "p", event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !waiting.isHidden {
+        } else if key == "p", plain, !waiting.isHidden {
             onPairKey?()
+        } else if key == "s", plain, waiting.isHidden {
+            setOverlay(!overlayWanted)
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    // MARK: - Overlay (#11)
+
+    /// Shows (true) or hides the overlay: S on the iMac, or the MacBook's checkbox.
+    func setOverlay(_ show: Bool) {
+        overlayWanted = show
+        updateOverlay()
+    }
+
+    private func updateOverlay() {
+        let visible = overlayWanted && receiver != nil && waiting.isHidden
+        overlay.isHidden = !visible
+        guard visible else {
+            overlayTimer?.invalidate()
+            overlayTimer = nil
+            return
+        }
+        refreshOverlay()
+        guard overlayTimer == nil else { return }
+        overlayTimer = Timer.scheduledTimer(withTimeInterval: Self.overlayRefresh, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshOverlay() }
+        }
+    }
+
+    private func refreshOverlay() {
+        guard let receiver else { return updateOverlay() }
+        overlay.show(receiver.overlayStats())
+    }
+
+    /// Full screen, a new screen mode: the menu bar in the video changes size with the view.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeOverlay()
+    }
+
+    private func placeOverlay() {
+        guard let videoSize else { return }
+        overlay.moveBelowMenuBar(videoHeight: videoSize.height, containerHeight: bounds.height)
     }
 
     func showPairingCode(_ code: String, from sender: String) {
@@ -245,7 +303,9 @@ final class ReceiverRootView: NSView {
         video?.stop()
         video?.isHidden = true
         hideBanner()
+        receiver = nil
         waiting.isHidden = false
+        updateOverlay()
         waiting.set(status: status, previous: previous)
     }
 
@@ -258,6 +318,10 @@ final class ReceiverRootView: NSView {
         waiting.isHidden = true
         video.isHidden = false
         video.start(size: size, frames: frames, receiver: receiver)
+        self.receiver = receiver
+        videoSize = size
+        placeOverlay()
+        updateOverlay()
         if let warning {
             banner.stringValue = warning
             banner.isHidden = false
@@ -307,7 +371,7 @@ final class WaitingView: NSView {
         codeNote.textColor = NSColor(white: 0.85, alpha: 1)
         codeNote.alignment = .center
         codeNote.isHidden = true
-        let hint = NSTextField(labelWithString: "P abre o pareamento · Esc sai da tela cheia · ⌘Q encerra")
+        let hint = NSTextField(labelWithString: "P abre o pareamento · S mostra as estatísticas durante a conexão · Esc sai da tela cheia · ⌘Q encerra")
         hint.font = .systemFont(ofSize: 13)
         hint.textColor = NSColor(white: 0.5, alpha: 1)
 

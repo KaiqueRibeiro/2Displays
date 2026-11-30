@@ -48,6 +48,10 @@ final class SenderController {
     private var pairingName: String?
     private let log = Log.logger("sender")
 
+    /// The "Estatísticas no iMac" checkbox (#11), kept between launches.
+    static let overlayDefaultsKey = "overlayOnIMac"
+    private(set) var overlayOnIMac = UserDefaults.standard.bool(forKey: SenderController.overlayDefaultsKey)
+
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
         do {
@@ -234,11 +238,21 @@ final class SenderController {
             }
             guard phase == .connecting else { return }
             phase = .running
+            // Only when checked: unchecked leaves the iMac's own choice (S) alone.
+            if overlayOnIMac { session?.setOverlay(true) }
             callbacks.status("Conectado a \(target.name). Arraste janelas para o monitor “2Displays”; a posição dele fica em Ajustes do Sistema → Monitores.")
         } catch {
             callbacks.status("Não conectou a \(target.name): \(error). Se o iMac foi pareado com outro MacBook, pareie de novo.")
             await teardown()
         }
+    }
+
+    /// The checkbox: shows or hides the overlay on the iMac now, if connected, and in the sessions
+    /// after this one.
+    func setOverlay(_ show: Bool) {
+        overlayOnIMac = show
+        UserDefaults.standard.set(show, forKey: Self.overlayDefaultsKey)
+        if phase == .running { session?.setOverlay(show) }
     }
 
     /// Ends the session from the MacBook. The summary is saved when the session reports its end.
