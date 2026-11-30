@@ -82,6 +82,15 @@ struct AppBundleTests {
         #expect(TelaExtra.version.split(separator: ".").count == 3)
     }
 
+    @Test("The real install refuses while either app is open, before compiling anything", arguments: AppKind.allCases)
+    func refusesOpenApps(_ app: AppKind) throws {
+        let script = try #require(RepositoryFiles.text("scripts/empacotar"))
+        let check = try #require(script.range(of: "pgrep -x \(app.executable) "), "o empacotar não procura o \(app.executable) aberto")
+        let build = try #require(script.range(of: "compilar --scratch-path"))
+        #expect(check.lowerBound < build.lowerBound, "a conferência vem depois do build")
+        #expect(script.contains("exit 5"))
+    }
+
     @Test("--self-test runs the check; inside the tests the app never opens windows")
     func launch() {
         #expect(AppLaunch.decide(arguments: ["app", "--self-test"], isTesting: true) == .selfTest)
