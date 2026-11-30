@@ -10,4 +10,22 @@ public enum ReceiverSelection {
         let matches = found.filter { name($0) == chosen }
         return matches.count == 1 ? matches[0] : nil
     }
+
+    public enum Action: Equatable, Sendable {
+        case pair
+        case connect
+    }
+
+    /// What the sender's main button does for the chosen receiver (#10).
+    /// - Parameters:
+    ///   - receiverID: the receiver's identifier, from Bonjour.
+    ///   - pairedID: the receiver this MacBook keeps a key for.
+    ///   - pairingOpen: the owner opened the pairing on that receiver (P).
+    ///   - justPaired: the receiver this MacBook just paired with, whose pairing listener is still
+    ///     leaving Bonjour.
+    public static func action(receiverID: String?, pairedID: String?, pairingOpen: Bool, justPaired: String?) -> Action {
+        guard let receiverID else { return .pair }
+        if pairingOpen && receiverID != justPaired { return .pair }
+        return receiverID == pairedID ? .connect : .pair
+    }
 }

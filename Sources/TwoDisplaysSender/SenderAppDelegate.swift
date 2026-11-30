@@ -1,14 +1,18 @@
 import AppKit
 import TwoDisplaysKit
 
-/// A small window: the receivers found on the network, Connect/Disconnect, the state and the
-/// numbers of each second.
+/// A small window: the receivers found on the network, Pair/Connect/Disconnect, the pairing code,
+/// the state and the numbers of each second.
 @MainActor
-final class SenderAppDelegate: NSObject, NSApplicationDelegate {
+final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private var window: NSWindow?
     private var controller: SenderController?
     private let receivers = NSPopUpButton()
     private let connectButton = NSButton(title: "Conectar", target: nil, action: nil)
+    private let codeField = NSTextField(string: "")
+    private var codeRow: NSStackView?
+    /// The code already went to the iMac: typing more does nothing until the next pairing.
+    private var codeSent = false
     private let status = NSTextField(wrappingLabelWithString: "")
     private let stats = NSTextField(labelWithString: "")
     private var names: [String] = []
@@ -41,6 +45,19 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         row.orientation = .horizontal
         row.spacing = 8
 
+        // The pairing code, shown only while pairing (#10): the iMac's form, 000 000, and the
+        // pairing goes on by itself at the sixth digit.
+        let codeLabel = NSTextField(labelWithString: "Código do iMac:")
+        codeField.placeholderString = "000 000"
+        codeField.font = .monospacedDigitSystemFont(ofSize: 16, weight: .medium)
+        codeField.widthAnchor.constraint(equalToConstant: 110).isActive = true
+        codeField.delegate = self
+        let codeRow = NSStackView(views: [codeLabel, codeField])
+        codeRow.orientation = .horizontal
+        codeRow.spacing = 8
+        codeRow.isHidden = true
+        self.codeRow = codeRow
+
         status.textColor = .secondaryLabelColor
         status.preferredMaxLayoutWidth = 520
         stats.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
@@ -51,7 +68,7 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         note.preferredMaxLayoutWidth = 520
         let quit = NSButton(title: "Sair", target: NSApp, action: #selector(NSApplication.terminate(_:)))
 
-        let stack = NSStackView(views: [title, row, status, stats, note, quit])
+        let stack = NSStackView(views: [title, row, codeRow, status, stats, note, quit])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -70,7 +87,7 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         ))
         self.controller = controller
         showReceivers([])
-        status.stringValue = "Escolha o iMac na lista e clique em Conectar."
+        status.stringValue = "Escolha o iMac na lista. Na primeira vez, clique Parear; depois, Conectar."
         controller.startWatching()
         log.info("Emissor aberto, versão \(TwoDisplays.version, privacy: .public)")
     }
@@ -83,6 +100,10 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
     /// summary is saved.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let controller, controller.phase != .idle else { return .terminateNow }
+        if controller.phase == .pairing {
+            controller.cancelPairing()
+            return .terminateNow
+        }
         Task {
             await controller.disconnect(reason: "o 2Displays foi encerrado")
             NSApp.reply(toApplicationShouldTerminate: true)
@@ -92,17 +113,36 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func chose(_ sender: NSPopUpButton) {
         chosen = names.isEmpty ? nil : sender.titleOfSelectedItem
+        if let controller { show(controller.phase) }
     }
 
     @objc private func toggle(_ sender: NSButton) {
         guard let controller else { return }
         Task {
-            if controller.phase == .idle {
-                await controller.connect(to: chosen)
-            } else {
+            switch controller.phase {
+            case .idle:
+                if controller.shouldPair(with: chosen) {
+                    await controller.pair(with: chosen)
+                } else {
+                    await controller.connect(to: chosen)
+                }
+            case .pairing:
+                controller.cancelPairing()
+            case .connecting, .running, .stopping:
                 await controller.disconnect()
             }
         }
+    }
+
+    /// Each keystroke in the code field: the iMac's form, and the pairing at the sixth digit.
+    func controlTextDidChange(_ notification: Notification) {
+        guard (notification.object as? NSTextField) === codeField else { return }
+        let masked = PairingCrypto.maskedCode(codeField.stringValue)
+        if masked != codeField.stringValue { codeField.stringValue = masked }
+        guard PairingCrypto.isWholeCode(masked), !codeSent, let controller, controller.phase == .pairing else { return }
+        codeSent = true
+        codeField.isEnabled = false
+        Task { await controller.confirmPairing(code: masked) }
     }
 
     private func showReceivers(_ list: [String]) {
@@ -122,14 +162,28 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
             // Shown selected, but nothing connects until the owner clicks Connect.
             chosen = receivers.titleOfSelectedItem
         }
+        if let controller { show(controller.phase) }
     }
 
     private func show(_ phase: SenderController.Phase) {
+        codeRow?.isHidden = phase != .pairing
+        if phase == .pairing {
+            window?.makeFirstResponder(codeField)
+        } else {
+            // Ready for the next pairing: empty, and typing again.
+            codeSent = false
+            codeField.stringValue = ""
+            codeField.isEnabled = true
+        }
         switch phase {
         case .idle:
-            connectButton.title = "Conectar"
+            connectButton.title = controller?.shouldPair(with: chosen) == true && !names.isEmpty ? "Parear" : "Conectar"
             connectButton.isEnabled = true
             receivers.isEnabled = !names.isEmpty
+        case .pairing:
+            connectButton.title = "Cancelar"
+            connectButton.isEnabled = true
+            receivers.isEnabled = false
         case .connecting:
             connectButton.title = "Desconectar"
             connectButton.isEnabled = true

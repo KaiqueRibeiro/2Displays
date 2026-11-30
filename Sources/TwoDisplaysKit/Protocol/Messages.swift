@@ -10,6 +10,7 @@ public enum Message: Equatable, Sendable {
     case videoFrame(VideoFrame)
     case keyframeRequest(KeyframeRequest)
     case frameAck(FrameAck)
+    case pairing(PairingMessage)
 
     public var type: MessageType {
         switch self {
@@ -21,6 +22,7 @@ public enum Message: Equatable, Sendable {
         case .videoFrame: .videoFrame
         case .keyframeRequest: .keyframeRequest
         case .frameAck: .frameAck
+        case .pairing: .pairing
         }
     }
 
@@ -35,6 +37,7 @@ public enum Message: Equatable, Sendable {
         case .videoFrame(let frame): payload = frame.encoded()
         case .keyframeRequest(let request): payload = request.encoded()
         case .frameAck(let ack): payload = ack.encoded()
+        case .pairing(let message): payload = try Self.jsonEncoder.encode(message)
         }
         guard payload.count <= type.maximumPayload else {
             throw ProtocolError.tooLarge(type: type.rawValue, length: UInt32(clamping: payload.count), limit: type.maximumPayload)
@@ -56,6 +59,10 @@ public enum Message: Equatable, Sendable {
         case .videoFrame: self = .videoFrame(try VideoFrame(payload: frame.payload))
         case .keyframeRequest: self = .keyframeRequest(try KeyframeRequest(payload: frame.payload))
         case .frameAck: self = .frameAck(try FrameAck(payload: frame.payload))
+        case .pairing:
+            let message = try Self.decodeJSON(PairingMessage.self, frame)
+            try message.validate()
+            self = .pairing(message)
         case .tileUpdate: throw ProtocolError.reservedType(frame.type)
         }
     }

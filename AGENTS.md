@@ -25,7 +25,7 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 
 | Pasta | O que tem |
 |---|---|
-| `Sources/TwoDisplaysKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, sessão de vídeo (`Session/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
+| `Sources/TwoDisplaysKit/` | Comum ao emissor e ao receptor: protocolo, transporte (TCP e TLS com chave pré-compartilhada), codec, sessão de vídeo (`Session/`), pareamento (`Pairing/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
 | `Sources/CGVirtualDisplayPrivate/` | Declarações da API privada do monitor virtual (crédito em `THIRD_PARTY_NOTICES.md`). |
 | `Sources/TwoDisplaysSenderCore/`, `Sources/TwoDisplaysReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela, a tela acesa e o serviço do receptor (`ReceiverService`, testado no loopback). |
 | `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) e a captura sintética que os entrega a 60 Hz, para a sonda e os testes. Nunca a tela real. |
@@ -88,6 +88,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
   - quadros sintéticos → VideoToolbox real → TCP em 127.0.0.1 → decodificação → comparação;
   - o CLI e os apps são rodados como processos, com `TWODISPLAYS_TEST=1`.
 - **Simulados (`testes/apoio/`):** os testes nunca criam monitor virtual real, não capturam a tela, não anunciam no Bonjour da rede da casa e não tocam o Keychain real.
+  - **Pareamento:** usam o `MemoryPairingStore` e o `PairingFixture`, um par fictício com uma chave aleatória criada no teste. O `KeychainPairingStore` recusa rodar dentro dos testes.
   - O código que toca o sistema chama `TestEnvironment.refuseInTests(_:)` primeiro.
   - O `TestEnvironment` reconhece o teste pela variável `TWODISPLAYS_TEST=1` e pelo Swift Testing ou XCTest carregados no processo.
 - **Dados fictícios:** os textos e as imagens dos testes são gerados ou inventados. Prints da tela real nunca entram no repositório.

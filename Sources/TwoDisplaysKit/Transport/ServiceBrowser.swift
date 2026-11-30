@@ -5,22 +5,22 @@ import Network
 /// owner picks a receiver by name (`ReceiverSelection`). Never inside the tests.
 public final class ServiceWatcher: @unchecked Sendable {
     private let browser: NWBrowser
-    private let role: String
+    private let roles: Set<String>
     private let queue = DispatchQueue(label: "local.2displays.watcher")
 
-    public init(role: String) throws {
+    public init(roles: Set<String>) throws {
         try TestEnvironment.refuseInTests("o Bonjour da rede da casa")
         let parameters = NWParameters()
         parameters.includePeerToPeer = false
         browser = NWBrowser(for: .bonjourWithTXTRecord(type: TransportPolicy.serviceType, domain: nil), using: parameters)
-        self.role = role
+        self.roles = roles
     }
 
     /// `onChange` gets the whole list, sorted by name, each time it changes (on the watcher's queue).
     public func start(onChange: @escaping @Sendable ([ServiceBrowser.Found]) -> Void) {
-        let role = self.role
+        let roles = self.roles
         browser.browseResultsChangedHandler = { results, _ in
-            onChange(ServiceBrowser.found(in: results, role: role))
+            onChange(ServiceBrowser.found(in: results, roles: roles))
         }
         browser.start(queue: queue)
     }
@@ -35,14 +35,17 @@ public enum ServiceBrowser {
     public struct Found: Sendable {
         public var endpoint: NWEndpoint
         public var name: String
+        public var role: String
+        /// The receiver's device identifier, from the TXT record (the apps' receiver only).
+        public var deviceID: String?
     }
 
-    static func found(in results: Set<NWBrowser.Result>, role: String) -> [Found] {
+    static func found(in results: Set<NWBrowser.Result>, roles: Set<String>) -> [Found] {
         results.compactMap { result -> Found? in
-            guard case .bonjour(let txt) = result.metadata, txt[TransportPolicy.roleKey] == role else { return nil }
+            guard case .bonjour(let txt) = result.metadata, let role = txt[TransportPolicy.roleKey], roles.contains(role) else { return nil }
             var name = String(describing: result.endpoint)
             if case .service(let serviceName, _, _, _) = result.endpoint { name = serviceName }
-            return Found(endpoint: result.endpoint, name: name)
+            return Found(endpoint: result.endpoint, name: name, role: role, deviceID: txt[TransportPolicy.deviceKey])
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -69,15 +72,11 @@ public enum ServiceBrowser {
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Found, Error>) in
             browser.browseResultsChangedHandler = { results, _ in
-                for result in results {
-                    guard case .bonjour(let txt) = result.metadata, txt[TransportPolicy.roleKey] == role else { continue }
-                    var name = String(describing: result.endpoint)
-                    if case .service(let serviceName, _, _, _) = result.endpoint { name = serviceName }
+                if let first = found(in: results, roles: [role]).first {
                     if resumed.claim() {
                         browser.cancel()
-                        continuation.resume(returning: Found(endpoint: result.endpoint, name: name))
+                        continuation.resume(returning: first)
                     }
-                    return
                 }
             }
             browser.stateUpdateHandler = { state in

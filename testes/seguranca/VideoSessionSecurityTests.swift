@@ -236,6 +236,21 @@ struct ReceiverSelectionTests {
         let twins = [Found(name: "iMac de Exemplo"), Found(name: "iMac de Exemplo")]
         #expect(ReceiverSelection.target(among: twins, name: \.name, chosen: "iMac de Exemplo") == nil)
     }
+
+    @Test("Conectar only with the paired iMac; Parear otherwise, or when the owner opened the pairing on it")
+    func pairOrConnect() {
+        typealias Selection = ReceiverSelection
+        // Paired with this iMac, nothing open: connect.
+        #expect(Selection.action(receiverID: "iMac", pairedID: "iMac", pairingOpen: false, justPaired: nil) == .connect)
+        // Never paired, or paired with another iMac, or the iMac does not say who it is: pair.
+        #expect(Selection.action(receiverID: "iMac", pairedID: nil, pairingOpen: false, justPaired: nil) == .pair)
+        #expect(Selection.action(receiverID: "iMac", pairedID: "Outro iMac", pairingOpen: false, justPaired: nil) == .pair)
+        #expect(Selection.action(receiverID: nil, pairedID: "iMac", pairingOpen: false, justPaired: nil) == .pair)
+        // The owner pressed P on the iMac: pair again, even with the key kept.
+        #expect(Selection.action(receiverID: "iMac", pairedID: "iMac", pairingOpen: true, justPaired: nil) == .pair)
+        // Just paired: the pairing listener still on Bonjour does not turn the button back.
+        #expect(Selection.action(receiverID: "iMac", pairedID: "iMac", pairingOpen: true, justPaired: "iMac") == .connect)
+    }
 }
 
 @Suite("Capture, power and Bonjour stay out of the tests")
@@ -253,6 +268,6 @@ struct SessionGuardTests {
 
     @Test("Watching Bonjour for receivers is refused")
     func watcher() {
-        #expect(throws: TestEnvironmentError.self) { _ = try ServiceWatcher(role: TransportPolicy.receiverRole) }
+        #expect(throws: TestEnvironmentError.self) { _ = try ServiceWatcher(roles: [TransportPolicy.receiverRole, TransportPolicy.pairingRole]) }
     }
 }

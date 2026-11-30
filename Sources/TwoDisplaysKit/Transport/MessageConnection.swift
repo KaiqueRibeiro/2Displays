@@ -60,20 +60,20 @@ public final class MessageConnection: @unchecked Sendable {
     }
 
     /// Connects to a host and port. Inside the tests, only to loopback.
-    public static func connect(host: String, port: UInt16) throws -> MessageConnection {
+    public static func connect(host: String, port: UInt16, security: TransportSecurity = .plain) throws -> MessageConnection {
         try TransportPolicy.checkHost(host)
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
             throw ConnectionError.network("porta inválida \(port)")
         }
         let loopback = TransportPolicy.loopbackHosts.contains(host.lowercased())
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: TransportPolicy.parameters(loopbackOnly: loopback))
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: TransportPolicy.parameters(loopbackOnly: loopback, security: security))
         return MessageConnection(connection: connection, label: "\(host):\(port)")
     }
 
     /// Connects to an endpoint found by `ServiceBrowser` (never used inside the tests).
-    public static func connect(to endpoint: NWEndpoint) throws -> MessageConnection {
+    public static func connect(to endpoint: NWEndpoint, security: TransportSecurity = .plain) throws -> MessageConnection {
         try TestEnvironment.refuseInTests("o Bonjour da rede da casa")
-        let connection = NWConnection(to: endpoint, using: TransportPolicy.parameters(loopbackOnly: false))
+        let connection = NWConnection(to: endpoint, using: TransportPolicy.parameters(loopbackOnly: false, security: security))
         return MessageConnection(connection: connection, label: "bonjour")
     }
 
@@ -83,6 +83,17 @@ public final class MessageConnection: @unchecked Sendable {
     }
 
     public var path: PathInfo? { lock.withLock { currentPath } }
+
+    /// The TLS version and cipher suite negotiated (0x0303 and 0xCCAC with the pairing key), or nil
+    /// for plain TCP or before the handshake.
+    public var negotiatedTLS: (version: UInt16, cipherSuite: UInt16)? {
+        guard let metadata = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else { return nil }
+        let protocolMetadata = metadata.securityProtocolMetadata
+        return (
+            sec_protocol_metadata_get_negotiated_tls_protocol_version(protocolMetadata).rawValue,
+            sec_protocol_metadata_get_negotiated_tls_ciphersuite(protocolMetadata).rawValue
+        )
+    }
 
     /// Bytes handed to `send` whose sending has not completed yet.
     public var bytesInFlight: Int { lock.withLock { queuedBytes } }
