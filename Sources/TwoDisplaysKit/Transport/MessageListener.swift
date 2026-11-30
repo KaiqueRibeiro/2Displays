@@ -56,9 +56,8 @@ public final class MessageListener: @unchecked Sendable {
         }
         self.options = options
 
+        // No local endpoint reuse: with it, two listeners could share a port and swap connections.
         let parameters = TransportPolicy.parameters(loopbackOnly: options.loopbackOnly, security: options.security)
-        // The receiver restarts its listener on the same port after a pairing (#10).
-        parameters.allowLocalEndpointReuse = true
         let port: NWEndpoint.Port
         if options.port == 0 {
             port = .any

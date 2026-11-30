@@ -129,11 +129,15 @@ public final class ReceiverService: @unchecked Sendable {
         return .preSharedKey(PreSharedKey(identity: "sem-pareamento", key: PairingCrypto.nonce()))
     }
 
-    /// After a pairing: the video listener again, on the same port, with the new key.
+    /// After a pairing: the video listener again with the new key, on the same port if it is free
+    /// (connections that just closed can still hold it), otherwise on another one. Bonjour announces
+    /// whichever, and the sender finds the iMac by name.
     private func restartVideoListener() async {
         let (old, options) = lock.withLock { (listener, listenOptions) }
         guard let options else { return }
         old?.cancel()
+        // The old announcement leaves Bonjour before the new one, with the same name, comes in.
+        try? await Task.sleep(for: .milliseconds(300))
         do {
             _ = try await start(listening: options)
         } catch {
