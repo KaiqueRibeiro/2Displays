@@ -24,7 +24,7 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 |---|---|
 | `Sources/TelaExtraKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, sessão de vídeo (`Session/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
 | `Sources/CGVirtualDisplayPrivate/` | Declarações da API privada do monitor virtual (crédito em `THIRD_PARTY_NOTICES.md`). |
-| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela e a tela acesa. |
+| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela, a tela acesa e o serviço do receptor (`ReceiverService`, testado no loopback). |
 | `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) e a captura sintética que os entrega a 60 Hz, para a sonda e os testes. Nunca a tela real. |
 | `Sources/telaextra-probe/` | CLI das provas de conceito da Fase 0. |
 | `Sources/TelaExtraSender/`, `Sources/TelaExtraReceiver/` | Os apps: `TelaExtra.app` (emissor, arm64) e `TelaExtra Receptor.app` (receptor, x86_64). |
