@@ -30,6 +30,10 @@ struct ProtocolFramingTests {
             arrivals: [.init(sequence: 3, sentAt: 1, arrivedAt: 10, decodedAt: 14, displayedAt: 20)],
             decoder: .init(usingHardware: true, decodeMilliseconds: nil, framesDecoded: 1, errors: [], keyframeRequests: 0)
         )),
+        .senderStats(OverlaySamples.senderStats(megabits: 12.5, interface: "Wi-Fi (en0)")),
+        .senderStats(OverlaySamples.senderStats(megabits: 0, interface: nil)),
+        .overlay(OverlayCommand(show: true)),
+        .overlay(OverlayCommand(show: false)),
     ]
 
     @Test("Each message type survives the round trip", arguments: samples)

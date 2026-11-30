@@ -25,16 +25,26 @@ struct ReceiverServiceLoopbackTests {
         private let lock = NSLock()
         private var offers: [VideoOffer] = []
         private var summaries: [VideoSessionReceiver.Summary] = []
+        private var overlayCommands: [Bool] = []
+        private var lastReceiver: VideoSessionReceiver?
 
         var callbacks: ReceiverService.Callbacks {
             .init(
-                started: { offer, _, _ in self.lock.withLock { self.offers.append(offer) } },
-                ended: { summary in self.lock.withLock { self.summaries.append(summary) } }
+                started: { offer, _, receiver in
+                    self.lock.withLock {
+                        self.offers.append(offer)
+                        self.lastReceiver = receiver
+                    }
+                },
+                ended: { summary in self.lock.withLock { self.summaries.append(summary) } },
+                overlay: { show in self.lock.withLock { self.overlayCommands.append(show) } }
             )
         }
 
         var started: [VideoOffer] { lock.withLock { offers } }
         var ended: [VideoSessionReceiver.Summary] { lock.withLock { summaries } }
+        var overlays: [Bool] { lock.withLock { overlayCommands } }
+        var receiver: VideoSessionReceiver? { lock.withLock { lastReceiver } }
     }
 
     func startService(_ events: AppEvents) async throws -> (ReceiverService, UInt16) {
@@ -135,6 +145,53 @@ struct ReceiverServiceLoopbackTests {
             // The app shows "Conexão encerrada pelo MacBook." only when there is no error.
             #expect(events.ended.last?.error == nil, "rodada \(round): o iMac viu “\(events.ended.last?.error ?? "")”")
         }
+    }
+
+    @Test("The overlay (#11): the sender's seconds and the iMac's own counts arrive, the checkbox reaches the app, and nothing personal shows")
+    func overlay() async throws {
+        let events = AppEvents()
+        let (service, port) = try await startService(events)
+        defer { service.stop() }
+        let sender = try sender(port: port)
+        _ = try await sender.start(source: longCapture())
+        #expect(await eventually { events.receiver != nil }, "o app não recebeu a sessão")
+        let receiver = try #require(events.receiver)
+        sender.setOverlay(true)
+
+        // Plays the screen like the app: each decoded frame "displayed" as it comes.
+        var stats = OverlayStats()
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if let video = service.frames.take() { receiver.markDisplayed(sequence: video.sequence, at: MonotonicClock.now()) }
+            stats = receiver.overlayStats()
+            if stats.sender.count >= 3, stats.displayedFPS > 0, events.overlays == [true] { break }
+            try await Task.sleep(for: .milliseconds(4))
+        }
+        #expect(events.overlays == [true], "a caixa do MacBook não chegou ao app")
+        #expect((3...5).contains(stats.sender.count), "segundos do emissor: \(stats.sender.count)")
+        for second in stats.sender { #expect(throws: Never.self) { try second.validate() } }
+        let last = try #require(stats.sender.last)
+        #expect(last.snapshot.framesCaptured > 0)
+        #expect(last.interface?.hasPrefix("loopback") == true, "\(last.interface ?? "sem interface")")
+        // A second's count, not the session's: at 60 per second, only a burst after a hiccup passes 60
+        // (the window itself is checked with a hand-moved clock in the unit tests).
+        #expect((1...90).contains(stats.receivedFPS), "recebidos/s \(stats.receivedFPS)")
+        #expect(stats.decodedFPS > 0 && stats.displayedFPS > 0)
+        #expect(stats.decodeMilliseconds != nil && stats.decodeMaxMilliseconds != nil)
+
+        let lines = OverlayText.lines(stats)
+        #expect(lines.count == 9)
+        #expect(lines.last == "Rede        \(last.interface ?? "")")
+        // Nothing personal: no user or computer name, no IP address. Only the count is printed.
+        let text = lines.joined(separator: "\n")
+        let personal = [NSUserName(), NSFullUserName(), Host.current().localizedName ?? "", ProcessInfo.processInfo.hostName].filter { $0.count >= 3 }
+        #expect(personal.filter { text.contains($0) }.count == 0, "o overlay mostra um nome pessoal")
+        #expect(text.range(of: #"\d+\.\d+\.\d+\.\d+"#, options: .regularExpression) == nil, "o overlay mostra um endereço")
+
+        sender.setOverlay(false)
+        #expect(await eventually { events.overlays == [true, false] })
+        await sender.stop(reason: "fim do teste")
+        #expect(await eventually { events.ended.count == 1 })
     }
 
     @Test("The iMac closing in the middle of the video is the receiver closing for the MacBook, every time")

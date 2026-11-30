@@ -41,6 +41,29 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     public var framesDisplayed: Int
     public var queuedBytes: Int
     public var clockUncertainty: Double?
+    /// Key frames sent in the interval (#11). nil in the summaries written before.
+    public var keyFrames: Int? = nil
+
+    public init(
+        seconds: Double, framesCaptured: Int, framesSent: Int, framesDropped: Int, megabits: Double,
+        captureToEncodedP50: Double?, captureToArrivalP95: Double?, captureToDisplayedP50: Double?, captureToDisplayedP95: Double?,
+        framesReported: Int, framesDisplayed: Int, queuedBytes: Int, clockUncertainty: Double?, keyFrames: Int? = nil
+    ) {
+        self.seconds = seconds
+        self.framesCaptured = framesCaptured
+        self.framesSent = framesSent
+        self.framesDropped = framesDropped
+        self.megabits = megabits
+        self.captureToEncodedP50 = captureToEncodedP50
+        self.captureToArrivalP95 = captureToArrivalP95
+        self.captureToDisplayedP50 = captureToDisplayedP50
+        self.captureToDisplayedP95 = captureToDisplayedP95
+        self.framesReported = framesReported
+        self.framesDisplayed = framesDisplayed
+        self.queuedBytes = queuedBytes
+        self.clockUncertainty = clockUncertainty
+        self.keyFrames = keyFrames
+    }
 }
 
 /// The whole session, written as JSON by the sender app for the `NOTES.md`.
@@ -107,6 +130,7 @@ final class SessionRecorder: @unchecked Sendable {
         var captureToDisplayed: [Double] = []
         var reported = 0
         var displayed = 0
+        var keyFrames = 0
     }
 
     private let lock = NSLock()
@@ -153,7 +177,10 @@ final class SessionRecorder: @unchecked Sendable {
         lock.withLock {
             summary.framesSent += 1
             summary.bytesSent += bytes
-            if keyFrame { summary.keyFrames += 1 }
+            if keyFrame {
+                summary.keyFrames += 1
+                interval.keyFrames += 1
+            }
             interval.sent += 1
             interval.bytes += bytes
             interval.captureToEncoded.append(milliseconds)
@@ -225,7 +252,8 @@ final class SessionRecorder: @unchecked Sendable {
                 framesReported: interval.reported,
                 framesDisplayed: interval.displayed,
                 queuedBytes: queuedBytes,
-                clockUncertainty: clock?.uncertaintyMilliseconds
+                clockUncertainty: clock?.uncertaintyMilliseconds,
+                keyFrames: interval.keyFrames
             )
             if intervals.count < Self.maxIntervals { intervals.append(snapshot) }
             interval = Interval()

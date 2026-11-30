@@ -87,11 +87,20 @@ public final class VideoSessionReceiver: @unchecked Sendable {
     private let lock = NSLock()
     private var summary = Summary()
     private var pending: [UInt32: ReceiverReport.Arrival] = [:]
+    /// The sender's numbers of the last five seconds, for the overlay (#11).
+    private var senderHistory: [SenderStats] = []
+
+    // The overlay's own measurements (#11); thread-safe.
+    private let received = StatsWindow()
+    private let decoded = StatsWindow()
+    private let displayed = StatsWindow()
+    private let onOverlay: @Sendable (Bool) -> Void
 
     /// - Parameters:
     ///   - hello: this receiver's hello (the offer or the refusal is filled in).
     ///   - admit: nil to accept the sender, or why not (another session is on, for example).
     ///   - onStart: the session was accepted (on the connection's queue).
+    ///   - onOverlay: the sender asked to show (true) or hide the overlay.
     ///   - onDecoded: each decoded frame (on the decode queue).
     public init(
         connection: MessageConnection,
@@ -99,6 +108,7 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         hello: @escaping @Sendable () -> Hello,
         admit: @escaping @Sendable (Hello) -> String? = { _ in nil },
         onStart: @escaping @Sendable (VideoOffer, Hello) -> Void = { _, _ in },
+        onOverlay: @escaping @Sendable (Bool) -> Void = { _ in },
         onDecoded: @escaping @Sendable (DecodedVideo) -> Void
     ) {
         self.connection = connection
@@ -106,7 +116,20 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         makeHello = hello
         self.admit = admit
         self.onStart = onStart
+        self.onOverlay = onOverlay
         self.onDecoded = onDecoded
+    }
+
+    /// What the overlay shows now: the sender's last seconds and this Mac's own measurements.
+    public func overlayStats() -> OverlayStats {
+        OverlayStats(
+            sender: lock.withLock { senderHistory },
+            receivedFPS: received.lastSecondCount,
+            decodedFPS: decoded.lastSecondCount,
+            displayedFPS: displayed.lastSecondCount,
+            decodeMilliseconds: decoded.lastSecondAverage,
+            decodeMaxMilliseconds: decoded.spanMaximum
+        )
     }
 
     /// Starts the connection. `onEnd` runs once, after the frames still waiting were decoded.
@@ -131,7 +154,18 @@ public final class VideoSessionReceiver: @unchecked Sendable {
                 }
                 // Confirmed on arrival, before decoding: the sender measures its queue by this.
                 connection.send(.frameAck(FrameAck(sequence: frame.sequence, arrivedAt: arrivedAt)))
+                received.add()
                 decodeQueue.async { self.process(frame, arrivedAt: arrivedAt, offer: offer) }
+            case .message(.senderStats(let stats), _):
+                // Only within a session; the last five seconds.
+                guard offer != nil else { return }
+                lock.withLock {
+                    senderHistory.append(stats)
+                    if senderHistory.count > Int(StatsWindow.spanSeconds) { senderHistory.removeFirst() }
+                }
+            case .message(.overlay(let command), _):
+                guard offer != nil else { return }
+                onOverlay(command.show)
             case .message:
                 break
             case .closed(let error):
@@ -150,11 +184,13 @@ public final class VideoSessionReceiver: @unchecked Sendable {
 
     /// The frame `sequence` reached the screen at `time` (this Mac's `MonotonicClock`).
     public func markDisplayed(sequence: UInt32, at time: UInt64) {
-        lock.withLock {
-            guard pending[sequence] != nil else { return }
+        let found = lock.withLock { () -> Bool in
+            guard pending[sequence] != nil else { return false }
             pending[sequence]?.displayedAt = time
             summary.framesDisplayed += 1
+            return true
         }
+        if found { displayed.add() }
     }
 
     public func cancel() {
@@ -234,6 +270,7 @@ public final class VideoSessionReceiver: @unchecked Sendable {
                 waitingForKeyFrame = false
                 arrival.decodedAt = decoded.decodedAt
                 intervalDecodeTimes.append(decoded.decodeMilliseconds)
+                self.decoded.add(decoded.decodeMilliseconds)
                 intervalDecoded += 1
                 lock.withLock { summary.framesDecoded += 1 }
                 // Recorded before it is handed over, so `markDisplayed` finds it.

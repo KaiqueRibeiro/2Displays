@@ -11,6 +11,8 @@ public enum Message: Equatable, Sendable {
     case keyframeRequest(KeyframeRequest)
     case frameAck(FrameAck)
     case pairing(PairingMessage)
+    case senderStats(SenderStats)
+    case overlay(OverlayCommand)
 
     public var type: MessageType {
         switch self {
@@ -23,6 +25,8 @@ public enum Message: Equatable, Sendable {
         case .keyframeRequest: .keyframeRequest
         case .frameAck: .frameAck
         case .pairing: .pairing
+        case .senderStats: .senderStats
+        case .overlay: .overlay
         }
     }
 
@@ -38,6 +42,8 @@ public enum Message: Equatable, Sendable {
         case .keyframeRequest(let request): payload = request.encoded()
         case .frameAck(let ack): payload = ack.encoded()
         case .pairing(let message): payload = try Self.jsonEncoder.encode(message)
+        case .senderStats(let stats): payload = try Self.jsonEncoder.encode(stats)
+        case .overlay(let command): payload = try Self.jsonEncoder.encode(command)
         }
         guard payload.count <= type.maximumPayload else {
             throw ProtocolError.tooLarge(type: type.rawValue, length: UInt32(clamping: payload.count), limit: type.maximumPayload)
@@ -63,6 +69,12 @@ public enum Message: Equatable, Sendable {
             let message = try Self.decodeJSON(PairingMessage.self, frame)
             try message.validate()
             self = .pairing(message)
+        case .senderStats:
+            let stats = try Self.decodeJSON(SenderStats.self, frame)
+            try stats.validate()
+            self = .senderStats(stats)
+        case .overlay:
+            self = .overlay(try Self.decodeJSON(OverlayCommand.self, frame))
         case .tileUpdate: throw ProtocolError.reservedType(frame.type)
         }
     }
