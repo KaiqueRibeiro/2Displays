@@ -2,21 +2,20 @@
 
 Só o que está em aberto e só o que a automação não confere: a tela do iMac, os Ajustes do Sistema, o uso no dia a dia. O resultado do `scripts/verificar` vai no PR.
 
-## 0.6.0 · Alpha · Pareamento e sessão cifrada (#10) · nos dois Macs · rodada 2
+## 0.6.0 · Alpha · Pareamento e sessão cifrada (#10) · nos dois Macs · rodada 3
 
 ### Já conferido
-- **Na rodada 1, por você:**
-  - a recusa com a janela fechada;
-  - o código errado;
-  - o pareamento;
-  - a sessão;
-  - a reconexão sem parear.
-- **Pela automação:** a máscara do campo (só dígitos, no máximo 6, espaço depois do terceiro) e o pareamento conferido nos testes.
+- **Nas rodadas 1 e 2, por você:**
+  - o pareamento e a sessão cifrada;
+  - a reconexão sem parear;
+  - o campo no formato "000 000";
+  - o Parear com o iMac já pareado.
+- **Pela automação:**
+  - o iMac reabre a escuta de vídeo com a chave nova antes de o MacBook saber que o pareamento terminou;
+  - uma conexão logo depois do pareamento passa.
 
-### O que mudou desde a rodada 1
-- **Formato:** o campo "Código do iMac" mostra o código como a tela do iMac, "000 000". Ele só aceita dígitos e põe o espaço sozinho.
-- **Pareamento automático:** ele conclui no sexto dígito, sem botão. O botão Confirmar saiu.
-- **Parear de novo:** com o pareamento aberto no iMac (P), o botão do MacBook vira **Parear**, mesmo que eles já estejam pareados. Antes não havia como parear de novo.
+### O que mudou desde a rodada 2
+- No sexto dígito, o MacBook pareia **e conecta sozinho**: o monitor estendido aparece sem clicar Conectar.
 
 ### Passos
 1. **Fechar os apps e instalar.**
@@ -26,10 +25,12 @@ Só o que está em aberto e só o que a automação não confere: a tela do iMac
       cd ~/Desktop/2Displays
       scripts/empacotar
       ```
-2. **Parear de novo**, para ver o campo novo (o pareamento novo substitui o atual).
-   1. Abra os dois apps. No MacBook, o botão diz **Conectar**, porque eles já estão pareados.
-   2. No iMac, aperte **P**. Em alguns segundos, o botão do MacBook passa a dizer **Parear**. Clique nele.
-   3. Digite o código do iMac. O campo deve mostrar "123 456" enquanto você digita, e o pareamento deve concluir sozinho no sexto dígito.
-   4. Opcional: aperte P de novo no iMac, clique Parear e digite um código errado. Ele também deve ser recusado sozinho no sexto dígito.
-3. **Conectar** e conferir a imagem. Depois encerre.
-4. **Me diga** se o campo e o pareamento automático ficaram como você queria.
+2. **Parear e ver o monitor aparecer.**
+   1. Abra os dois apps.
+   2. No iMac, aperte **P**. O botão do MacBook vira **Parear**; clique nele.
+   3. Digite o código do iMac. No sexto dígito:
+      - **No MacBook:** "Pareado com “<seu iMac>”. Conectando…", e depois "Conectado…".
+      - **Monitor:** o monitor "2Displays" aparece, e a imagem vai para o iMac, sem clicar Conectar.
+   - Se aparecer "(tentativa 2)" ou mais, é normal; me conte quantas vezes apareceu.
+3. **Usar um pouco e encerrar** com ⌘Q.
+4. **Me diga** se ficou como você queria.
