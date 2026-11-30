@@ -34,16 +34,21 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
     - os segundos com travada;
   - **`encode --input bgra|420v`.**
 
+### Mudado
+- **`scripts/empacotar`:** recusa instalar enquanto o emissor estiver aberto no MacBook ou o receptor no iMac. Instalando por cima, o app aberto continuaria com a versão anterior.
+
 ### Medido
 - **Entrada do codificador:** com 420v, a codificação 4K fica uns 5 ms mais curta que com BGRA. A captura usa 420v.
 - **Metal do iMac (AMD Radeon Polaris, OCLP):**
   - o shader dá 38 dB contra a origem;
   - os quadros decodificados por hardware vão direto para a textura.
 - **Sessão sintética 4K pelo Wi-Fi:** 1171 de 1200 quadros enviados e decodificados, com 29 descartados antes do codificador. Da captura ao quadro desenhado: mínimo de 31 ms e mediana de 63 ms. Os picos do `awdl0` continuam nos p95.
-- **Primeira sessão real, 10 minutos, com o MacBook no Wi-Fi e o iMac no cabo do roteador:**
-  - da captura à tela do iMac, mediana de 65 ms e p95 de 244 ms;
-  - 18% dos quadros descartados antes do codificador, pela rede;
-  - 68% dos que chegaram foram para a tela.
+- **Sessões reais, da captura à tela do iMac:**
+
+  | | Wi-Fi nos dois Macs (10 min) | iMac no cabo do roteador (3,5 min) |
+  |---|---|---|
+  | Atraso, mediana / p95 | 65 / 244 ms | 61 / 74 ms |
+  | Descartados pela rede | 18% | 0,9% |
 - Detalhes no `NOTES.md`.
 
 ## [0.4.0] · Alpha · 2026-11-29

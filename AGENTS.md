@@ -46,6 +46,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 
 - **Versão:** um lugar só, `Sources/TelaExtraKit/Version.swift` (`TelaExtra.version`). A sonda usa essa constante, e o `scripts/empacotar` lê a mesma linha para os `Info.plist`.
 - **Assinatura:** só o dono roda o `scripts/empacotar` sem `--check`. Na primeira vez, o macOS pede a senha dele para o `codesign` usar a chave. Dentro dos testes, o script recusa tudo que não for o `--check`.
+- **Apps abertos:** o `scripts/empacotar` recusa instalar (código 5) com o emissor aberto no MacBook ou o receptor aberto no iMac. O roteiro pede para fechar os dois antes.
 - **Autoteste do receptor:** o MacBook não tem o Rosetta, então o app x86_64 só roda no iMac. O `scripts/empacotar` roda o `--self-test` do receptor lá, depois de instalar.
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
