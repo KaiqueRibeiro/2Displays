@@ -4,14 +4,15 @@ import TwoDisplaysKit
 /// A small window: the receivers found on the network, Pair/Connect/Disconnect, the pairing code,
 /// the state and the numbers of each second.
 @MainActor
-final class SenderAppDelegate: NSObject, NSApplicationDelegate {
+final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     private var window: NSWindow?
     private var controller: SenderController?
     private let receivers = NSPopUpButton()
     private let connectButton = NSButton(title: "Conectar", target: nil, action: nil)
     private let codeField = NSTextField(string: "")
-    private let confirmButton = NSButton(title: "Confirmar", target: nil, action: nil)
     private var codeRow: NSStackView?
+    /// The code already went to the iMac: typing more does nothing until the next pairing.
+    private var codeSent = false
     private let status = NSTextField(wrappingLabelWithString: "")
     private let stats = NSTextField(labelWithString: "")
     private var names: [String] = []
@@ -44,17 +45,14 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         row.orientation = .horizontal
         row.spacing = 8
 
-        // The pairing code, shown only while pairing (#10).
+        // The pairing code, shown only while pairing (#10): the iMac's form, 000 000, and the
+        // pairing goes on by itself at the sixth digit.
         let codeLabel = NSTextField(labelWithString: "Código do iMac:")
         codeField.placeholderString = "000 000"
         codeField.font = .monospacedDigitSystemFont(ofSize: 16, weight: .medium)
         codeField.widthAnchor.constraint(equalToConstant: 110).isActive = true
-        codeField.target = self
-        codeField.action = #selector(confirmCode(_:))
-        confirmButton.target = self
-        confirmButton.action = #selector(confirmCode(_:))
-        confirmButton.bezelStyle = .push
-        let codeRow = NSStackView(views: [codeLabel, codeField, confirmButton])
+        codeField.delegate = self
+        let codeRow = NSStackView(views: [codeLabel, codeField])
         codeRow.orientation = .horizontal
         codeRow.spacing = 8
         codeRow.isHidden = true
@@ -123,10 +121,10 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         Task {
             switch controller.phase {
             case .idle:
-                if controller.isPaired(with: chosen) {
-                    await controller.connect(to: chosen)
-                } else {
+                if controller.shouldPair(with: chosen) {
                     await controller.pair(with: chosen)
+                } else {
+                    await controller.connect(to: chosen)
                 }
             case .pairing:
                 controller.cancelPairing()
@@ -136,11 +134,15 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func confirmCode(_ sender: Any) {
-        guard let controller, controller.phase == .pairing else { return }
-        let code = codeField.stringValue
-        codeField.stringValue = ""
-        Task { await controller.confirmPairing(code: code) }
+    /// Each keystroke in the code field: the iMac's form, and the pairing at the sixth digit.
+    func controlTextDidChange(_ notification: Notification) {
+        guard (notification.object as? NSTextField) === codeField else { return }
+        let masked = PairingCrypto.maskedCode(codeField.stringValue)
+        if masked != codeField.stringValue { codeField.stringValue = masked }
+        guard PairingCrypto.isWholeCode(masked), !codeSent, let controller, controller.phase == .pairing else { return }
+        codeSent = true
+        codeField.isEnabled = false
+        Task { await controller.confirmPairing(code: masked) }
     }
 
     private func showReceivers(_ list: [String]) {
@@ -165,10 +167,17 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate {
 
     private func show(_ phase: SenderController.Phase) {
         codeRow?.isHidden = phase != .pairing
-        if phase == .pairing { window?.makeFirstResponder(codeField) }
+        if phase == .pairing {
+            window?.makeFirstResponder(codeField)
+        } else {
+            // Ready for the next pairing: empty, and typing again.
+            codeSent = false
+            codeField.stringValue = ""
+            codeField.isEnabled = true
+        }
         switch phase {
         case .idle:
-            connectButton.title = controller?.isPaired(with: chosen) == false && !names.isEmpty ? "Parear" : "Conectar"
+            connectButton.title = controller?.shouldPair(with: chosen) == true && !names.isEmpty ? "Parear" : "Conectar"
             connectButton.isEnabled = true
             receivers.isEnabled = !names.isEmpty
         case .pairing:

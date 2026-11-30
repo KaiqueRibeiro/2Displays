@@ -41,6 +41,9 @@ final class SenderController {
     private var store: PairingStore?
     private var identity: PairingIdentity?
     private var initiator: PairingInitiator?
+    /// The iMac just paired with: its pairing listener takes a few seconds to leave Bonjour, and
+    /// meanwhile the button must say Conectar.
+    private var justPaired: String?
     private let log = Log.logger("sender")
 
     init(callbacks: Callbacks) {
@@ -72,6 +75,9 @@ final class SenderController {
 
     private func update(_ found: [ServiceBrowser.Found]) {
         self.found = found
+        if let id = justPaired, !found.contains(where: { $0.role == TransportPolicy.pairingRole && $0.deviceID == id }) {
+            justPaired = nil
+        }
         callbacks.receivers(receivers.map(\.name))
     }
 
@@ -89,10 +95,14 @@ final class SenderController {
         return peer
     }
 
-    /// Whether the receiver named `name` is the paired one (Conectar) or not yet (Parear).
-    func isPaired(with name: String?) -> Bool {
+    /// What the main button does when nothing is going on. With the pairing open on that iMac (P),
+    /// it pairs even with a pairing already kept: to pair again, after the iMac paired with another
+    /// MacBook, for example.
+    func shouldPair(with name: String?) -> Bool {
         guard let target = ReceiverSelection.target(among: receivers, name: \.name, chosen: name) else { return false }
-        return pairedKey(for: target) != nil
+        let pairingOpen = found.contains { $0.role == TransportPolicy.pairingRole && $0.deviceID == target.deviceID }
+        let pairedID = (try? store?.pairedPeer())?.id
+        return ReceiverSelection.action(receiverID: target.deviceID, pairedID: pairedID, pairingOpen: pairingOpen, justPaired: justPaired) == .pair
     }
 
     // MARK: - Pairing (#10)
@@ -117,7 +127,7 @@ final class SenderController {
                 initiator.cancel()
                 throw PairingError.unexpected("quem respondeu não é o “\(target.name)”")
             }
-            callbacks.status("Digite o código que apareceu na tela do “\(target.name)” e clique Confirmar.")
+            callbacks.status("Digite o código que apareceu na tela do “\(target.name)”: o pareamento conclui sozinho no sexto dígito.")
         } catch {
             initiator = nil
             phase = .idle
@@ -130,6 +140,7 @@ final class SenderController {
         guard phase == .pairing, let initiator else { return }
         do {
             let peer = try await initiator.confirm(code: code)
+            justPaired = peer.id
             callbacks.status("Pareado com “\(peer.name)”. Agora clique Conectar.")
         } catch PairingError.codeMismatch {
             callbacks.status("O código não confere com o do iMac, e o pareamento foi cancelado. Clique Parear para tentar de novo: o iMac mostra um código novo.")

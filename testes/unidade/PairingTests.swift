@@ -112,6 +112,22 @@ struct PairingCryptoTests {
         }
     }
 
+    @Test("The MacBook's field takes the iMac's form, 000 000, as the owner types")
+    func mask() {
+        let cases: [(String, String)] = [
+            ("", ""), ("1", "1"), ("123", "123"), ("1234", "123 4"), ("123456", "123 456"),
+            ("1234567", "123 456"), ("123 ", "123"), ("123 4", "123 4"), ("12a3 4-5", "123 45"),
+            ("123-456", "123 456"), ("１２３", ""),
+        ]
+        for (typed, shown) in cases {
+            #expect(PairingCrypto.maskedCode(typed) == shown, "“\(typed)”")
+        }
+        #expect(PairingCrypto.maskedCode(PairingCrypto.maskedCode("123456")) == "123 456")
+        #expect(PairingCrypto.isWholeCode("123 456"))
+        #expect(!PairingCrypto.isWholeCode("123 45"))
+        #expect(PairingCrypto.codesMatch(typed: PairingCrypto.maskedCode("042917"), expected: "042917"))
+    }
+
     @Test("Descriptions never show a code or a key")
     func redacted() throws {
         let secrets = try PairingSamples.senderSecrets()

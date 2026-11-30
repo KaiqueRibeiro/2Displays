@@ -106,6 +106,19 @@ public enum PairingCrypto {
         return "\(code.prefix(3)) \(code.suffix(3))"
     }
 
+    /// What the MacBook's field shows while the owner types: the same "000 000" as the iMac. Only
+    /// digits (0–9) stay, six at most, with the space after the third once a fourth comes.
+    public static func maskedCode(_ typed: String) -> String {
+        let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(6))
+        guard digits.count > 3 else { return digits }
+        return "\(digits.prefix(3)) \(digits.dropFirst(3))"
+    }
+
+    /// Whether the field holds a whole code: then the pairing goes on by itself.
+    public static func isWholeCode(_ typed: String) -> Bool {
+        typed.filter { $0.isASCII && $0.isNumber }.count == 6
+    }
+
     public static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
         guard a.count == b.count else { return false }
         var difference: UInt8 = 0
