@@ -9,7 +9,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 ### Adicionado
 - **Pareamento com código de 6 dígitos** (#10): só o iMac pareado recebe a tela do MacBook.
   - **No iMac:** a tecla **P** na tela de espera abre o pareamento por 2 minutos. O código aparece grande, com o nome do MacBook que pediu.
-  - **No MacBook:** com um iMac ainda não pareado, o botão é **Parear**. Depois, você digita o código do iMac e clica **Confirmar**.
+  - **No MacBook:** com um iMac ainda não pareado, o botão é **Parear**. Depois, você digita o código do iMac. O campo usa o mesmo formato da tela do iMac ("000 000"), e o pareamento conclui sozinho no sexto dígito. Com o pareamento aberto no iMac, o botão vira **Parear** mesmo com um pareamento guardado, para parear de novo.
   - **Proteção:**
     - os dois Macs trocam chaves (ECDH P-256) com compromisso antes da revelação, e o código sai dessa troca;
     - alguém no meio tem uma chance em um milhão por tentativa;

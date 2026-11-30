@@ -2,18 +2,21 @@
 
 Só o que está em aberto e só o que a automação não confere: a tela do iMac, os Ajustes do Sistema, o uso no dia a dia. O resultado do `scripts/verificar` vai no PR.
 
-## 0.6.0 · Alpha · Pareamento e sessão cifrada (#10) · nos dois Macs
+## 0.6.0 · Alpha · Pareamento e sessão cifrada (#10) · nos dois Macs · rodada 2
 
 ### Já conferido
-- **Testes automáticos:** o pareamento inteiro e a sessão cifrada, com o serviço do receptor do app no loopback.
-  - **Pareamento:** o código certo pareia; o errado é recusado; alguém no meio é detectado; fora da janela e depois de 3 tentativas, o iMac recusa.
-  - **Sessão:** um MacBook sem a chave não chega à sessão; a sessão sai em TLS 1.2 com a suíte prevista.
-- **TLS entre os dois Macs, numa prova:** funciona do macOS 27 para o macOS 26.
-- **Tela do código no iMac:** conferida numa imagem gerada fora da tela, com dados fictícios.
+- **Na rodada 1, por você:**
+  - a recusa com a janela fechada;
+  - o código errado;
+  - o pareamento;
+  - a sessão;
+  - a reconexão sem parear.
+- **Pela automação:** a máscara do campo (só dígitos, no máximo 6, espaço depois do terceiro) e o pareamento conferido nos testes.
 
-### O que falta
-- Parear de verdade, com o código na tela do iMac.
-- Conferir que, depois, os dois Macs conectam sem parear de novo.
+### O que mudou desde a rodada 1
+- **Formato:** o campo "Código do iMac" mostra o código como a tela do iMac, "000 000". Ele só aceita dígitos e põe o espaço sozinho.
+- **Pareamento automático:** ele conclui no sexto dígito, sem botão. O botão Confirmar saiu.
+- **Parear de novo:** com o pareamento aberto no iMac (P), o botão do MacBook vira **Parear**, mesmo que eles já estejam pareados. Antes não havia como parear de novo.
 
 ### Passos
 1. **Fechar os apps e instalar.**
@@ -23,37 +26,10 @@ Só o que está em aberto e só o que a automação não confere: a tela do iMac
       cd ~/Desktop/2Displays
       scripts/empacotar
       ```
-   - O fim deve ser "✓ emissor instalado e conferido" e "✓ receptor instalado e conferido no iMac".
-2. **Abrir os dois apps.**
-   - **No iMac:** abra o **2Displays Receptor**. A tela de espera deve dizer "Nenhum MacBook pareado ainda: aperte P para parear."
-   - **No MacBook:** abra o **2Displays** e escolha o iMac. O botão deve dizer **Parear**, e não Conectar.
-3. **Parear com a janela fechada.**
-   - Clique **Parear** sem mexer no iMac.
-   - O MacBook deve dizer "No iMac, aperte P na tela do 2Displays Receptor para abrir o pareamento…".
-4. **Abrir o pareamento e errar o código de propósito.**
-   1. **No iMac:** aperte **P**. Deve aparecer "Pareamento aberto por 2 minutos".
-   2. **No MacBook:** clique **Parear**.
-      - **No iMac:** aparece um código grande de 6 dígitos, com "Digite este código no 2Displays do “<seu MacBook>”."
-      - **No MacBook:** aparece o campo "Código do iMac".
-   3. Digite um código **diferente** do que está no iMac e clique **Confirmar**.
-      - **No MacBook:** "O código não confere com o do iMac, e o pareamento foi cancelado…".
-      - **No iMac:** "O pareamento não deu certo… O pareamento continua aberto: tente de novo no MacBook."
-5. **Parear de verdade.**
-   1. No MacBook, clique **Parear** de novo. O iMac mostra um código **novo**.
-   2. Digite esse código e clique **Confirmar**.
-      - **No MacBook:** "Pareado com “<seu iMac>”. Agora clique Conectar." O botão passa a dizer **Conectar**.
-      - **No iMac:** "Pareado com “<seu MacBook>”."
-   - Se o macOS perguntar sobre o Keychain (as chaves), clique **Sempre Permitir** e me diga que perguntou.
-6. **Conectar e usar.**
-   - Clique **Conectar**. Deve funcionar como na 0.5.1, agora cifrado. Use uns minutos.
-   - Encerre o 2Displays com **⌘Q**.
-7. **Abrir de novo, sem parear.**
-   - Feche e abra os dois apps.
-   - **No iMac:** a tela de espera diz "Pareado com “<seu MacBook>”".
-   - **No MacBook:** o botão já diz **Conectar**. Conecte, confira a imagem e encerre.
-8. **Me diga:**
-   - se cada passo deu o esperado;
-   - o texto exato de qualquer mensagem diferente;
-   - se notou alguma diferença na imagem ou no atraso em relação à 0.5.1.
-
-   Os números saem dos resumos das sessões em `~/Library/Caches/2Displays/sessoes/`, e eu os comparo com os da 0.5.0.
+2. **Parear de novo**, para ver o campo novo (o pareamento novo substitui o atual).
+   1. Abra os dois apps. No MacBook, o botão diz **Conectar**, porque eles já estão pareados.
+   2. No iMac, aperte **P**. Em alguns segundos, o botão do MacBook passa a dizer **Parear**. Clique nele.
+   3. Digite o código do iMac. O campo deve mostrar "123 456" enquanto você digita, e o pareamento deve concluir sozinho no sexto dígito.
+   4. Opcional: aperte P de novo no iMac, clique Parear e digite um código errado. Ele também deve ser recusado sozinho no sexto dígito.
+3. **Conectar** e conferir a imagem. Depois encerre.
+4. **Me diga** se o campo e o pareamento automático ficaram como você queria.
