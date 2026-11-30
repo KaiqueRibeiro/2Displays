@@ -32,6 +32,15 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-29 | TCP sem Nagle (`noDelay`), com keepalive, e sem peer-to-peer (`includePeerToPeer = false`) | Cada mensagem sai na hora. O tráfego passa pelo Wi-Fi da casa ou pelo cabo, nunca pelo AWDL. |
 | 2026-11-29 | Os tempos de cada lado vêm do relógio monotônico (`CLOCK_UPTIME_RAW`) e se comparam pelo `ClockSync` (troca ping/pong no estilo NTP, com o menor RTT como referência) | O relógio de parede pode ser ajustado pelo NTP no meio da medição. O atraso de ida usa uma rajada de pings sem carga antes e outra depois de cada vídeo, e interpola a deriva entre as duas. |
 | 2026-11-29 | O receptor só conta como sessão a conexão que se apresentou (`hello`) | Conectar por um nome do Bonjour abre várias conexões ao mesmo tempo (IPv6 local e global); as perdedoras fecham logo, sem `hello`. Sem isso, o `net-listen --once` encerrava pela conexão errada. Vale também para o receptor da Fase 1. |
+| 2026-11-29 | A captura sai do ScreenCaptureKit em 420v (BT.709, faixa de vídeo) e vai ao codificador como está | Medido no #9: com 420v, a codificação 4K fica uns 5 ms mais curta que com BGRA (p50 25 contra 30 ms, nas mesmas condições). A conversão passa para a GPU, dentro do ScreenCaptureKit. |
+| 2026-11-29 | A cor é BT.709 em todo o caminho: a matriz da captura, a do codificador (com as primárias) e a do shader. A `CAMetalLayer` do receptor é marcada sRGB | O monitor virtual informa sRGB (#1). O shader só converte Y′CbCr em R′G′B′; a conversão para o P3 do painel fica com o macOS, na saída. Os bytes da textura ficam os decodificados. |
+| 2026-11-29 | A fila do descarte é medida pelos bytes que o receptor ainda não confirmou (`frameAck`, um por quadro, ao chegar) | O `bytesInFlight` do Network.framework só vê o que ainda não foi para o kernel. O buffer do TCP no kernel guarda megabytes: num teste com a rede travada por 2 s, a fila medida ficou em 0 e nada foi descartado. |
+| 2026-11-29 | Descarte antes do codificador com 3 quadros dentro dele ou com mais de 100 ms do bitrate sem confirmação (no mínimo 256 KiB) | A 17 ms por quadro, 3 quadros já são dois períodos de atraso. Os 100 ms seguram um pico de Wi-Fi sem empilhar imagens velhas. Um keyframe 4K passa sozinho do limite, e os quadros seguintes esperam a confirmação dele. |
+| 2026-11-29 | O `hello` do emissor leva o combinado de vídeo (codec, tamanho, faixas, fps). O receptor responde com o mesmo combinado ou com o motivo da recusa | Qualquer coisa fora do combinado fecha a conexão antes de decodificar: outro codec, outras faixas, um retângulo fora do quadro, parâmetros do codec para uma imagem maior, vídeo antes do `hello` ou um segundo `hello`. Até o pareamento (#10), qualquer aparelho da rede pode conectar. |
+| 2026-11-29 | O receptor aceita uma sessão por vez, uma faixa só e no máximo 4096×2304. Ele escuta na porta 47813 (ou numa livre) e se anuncia com `role=receiver` | Uma tela, um emissor. As duas faixas do plano B continuam na sonda. |
+| 2026-11-29 | O emissor só conecta ao receptor escolhido pelo nome na janela, e nunca a dois com o mesmo nome | Até o pareamento (#10), qualquer aparelho da rede pode se anunciar como receptor. |
+| 2026-11-29 | O receptor mostra o quadro mais novo a cada vsync (display link) e informa ao emissor quando ele chegou à tela | O atraso medido vai da captura (o horário em que o quadro chegou ao monitor virtual, dado pelo ScreenCaptureKit) até a tela do iMac. |
+| 2026-11-29 | O resumo de cada sessão do app vai para `~/Library/Caches/TelaExtra/sessoes/` em JSON | Os números da tela real saem do uso, não de um teste à parte. Fica fora do projeto, como os streams. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -45,7 +54,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
      - O `ave.hevc` declara nível 6.0 em 4096×2304, e o iMac decodifica por hardware em cerca de 4 ms. O plano B fica de reserva.
      - O H.264 em 4096×2304 nem codifica no M2.
 2. **Texto colorido com o 4:2:0.** O HEVC Main borra o realce de sintaxe. O iMac não decodifica HEVC 4:4:4 por hardware (Kaby Lake e Polaris não têm RExt). A nitidez vem do modo sem perdas da Fase 2.
-3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". O receptor precisa detectar o modo e avisar.
+3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". Desde o #9, o receptor confere o modo a cada sessão e mostra um aviso no iMac quando ele é outro.
 4. **Cor.** O monitor virtual usa primárias Display P3/D65, iguais às do painel do iMac, e o receptor não faz conversão de cor. Essa é a condição para o critério pixel a pixel da Fase 2.
 5. **API privada `CGVirtualDisplay`.** Pode mudar a cada atualização do macOS. Plano B: adaptador HDMI "dummy" (o Air M2 aceita um só monitor externo físico).
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
@@ -53,6 +62,55 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-29 · Caminho de vídeo da Fase 1 (#9)
+
+- **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; sonda da branch do #9.
+- **Entrada do codificador, BGRA contra 420v:**
+  - **Comando:** `scripts/probe encode --size 4096x2304 --mbps 25 --seconds 10 --input <bgra|420v>`. Duas rodadas de cada, alternadas, com os mesmos quadros sintéticos.
+  - **Resultado:** os dois sustentam 60 fps, com o mesmo bitrate.
+
+    | Entrada | Codificação p50 (ms) | p95 | p99 |
+    |---|---|---|---|
+    | BGRA | 29,6–31,4 | 34,6–36,0 | 49–55 |
+    | **420v** | **24,9–25,2** | **28,0–29,0** | **39–41** |
+
+  - Hoje o `ave.hevc` ficou mais lento que no #3 (17 ms), nas duas entradas. As marcas de cor BT.709 não são a causa: sem elas, o BGRA deu 29 ms. Na sessão abaixo, a mesma codificação deu p50 17,6 ms.
+- **Metal do receptor, fora da tela** (`render`): quadros sintéticos 4096×2304 convertidos para NV12 (BT.709), desenhados pelo shader e lidos de volta.
+
+  | Mac | GPU | Desenho p50 / p95 (ms) | PSNR contra a origem |
+  |---|---|---|---|
+  | MacBook | Apple M2 | 3,1 / 5,6 | 39,1–39,2 dB |
+  | iMac | AMD Radeon Polaris (OCLP) | 14,4 / 17,4 | 37,8–37,9 dB |
+
+  - **O que fica no PSNR:** a perda que sobra é só a do 4:2:0. Uma matriz errada daria bem menos de 30 dB.
+  - **No iMac, com quadros decodificados por hardware** (`render --file`, o stream HEVC 4096×2304 do #3): 600 de 600 quadros desenhados, p50 7,8–8,1 ms. A saída do decodificador vai direto para a textura do Metal.
+  - **O que entra no tempo:** a leitura de volta pela PCIe, que a tela não faz.
+- **A sessão entre os dois Macs, pelo Wi-Fi** (`session-listen` no iMac, `session-send` no MacBook):
+  - **Condições:** quadros sintéticos 4096×2304 em 420v, HEVC 25 Mbps, 20 s; o iMac desenha fora da tela a 60 Hz, como o app a cada vsync. Wi-Fi 5 GHz; `awdl0` ativo nos dois Macs; o processo `UniversalControl` rodando nos dois.
+  - **Quadros:** 1200 capturados, 1171 enviados e decodificados por hardware, 0 erros, 1 keyframe, nenhum pedido de keyframe.
+    - **Descartes antes do codificador:** 29, sendo 25 por rede (10 deles logo depois do keyframe) e 4 pelo codificador ocupado.
+    - **Maior fila sem confirmação:** 700 KiB.
+  - **Tempos:**
+
+    | Da captura até… | ms |
+    |---|---|
+    | a saída do codificador | p50 17,6 · p95 26 · p99 28 · máx 98 |
+    | a chegada no iMac | mín 18 · p50 27 · p95 224 · p99 384 · máx 440 |
+    | o quadro decodificado | mín 23 · p50 73 · p95 268 · p99 421 · máx 487 |
+    | **o quadro desenhado** | **mín 31 · p50 63 · p95 267 · p99 416 · máx 493** |
+
+  - **Relógio:** erro de até 1,4 ms.
+  - **Bitrate:** 3,6 Mbps enquanto enviava; o texto sintético é fácil.
+  - **Quadros na tela:** só 713 dos 1171 decodificados foram desenhados (61%).
+    - Pelo Wi-Fi, os quadros chegam em rajadas, depois de cada pico. O receptor desenha o mais novo a cada vsync e pula os outros, o que dá uns 36 quadros/s efetivos.
+    - Na mesma rajada, da chegada até sair do decodificador vai um p50 de 21 ms (p95 152), contra os 4 ms de cada decodificação: os quadros esperam na fila uns dos outros.
+  - **Leitura:**
+    - O piso do caminho inteiro é de uns 31 ms.
+    - Os picos do `awdl0` (#2) continuam mandando nos p95.
+    - A política de descarte faz o que deve: depois de um pico, vão os quadros novos, não os velhos.
+    - Suavizar as rajadas (com um buffer, ao custo de atraso) ou tirar o Wi-Fi do caminho fica para o #6 e a Fase 2.
+- **Com a tela real:** os números saem do resumo das sessões do app (`~/Library/Caches/TelaExtra/sessoes/`), depois do roteiro da 0.5.0.
 
 ### 2026-11-29 · Codificação no M2 e decodificação no iMac (#3)
 
@@ -201,6 +259,15 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Detalhe:** o `rtvc` não responde a `UsingHardwareAcceleratedVideoEncoder`.
 
 ## Problemas conhecidos
+
+- **Quadros pulados pelo Wi-Fi (#9):**
+  - **O que acontece:** depois de cada pico, os quadros chegam em rajada. O receptor mostra só o mais novo de cada vsync, então uma parte dos quadros decodificados nunca aparece; na medição sintética, 39%.
+  - **Como fica a imagem:** sempre a mais recente, mas o movimento pode parecer aos saltos.
+  - **O que pode resolver:** a medição sem `awdl0` e por cabo (#6) e o ajuste fino da Fase 2.
+- **Permissões do macOS no primeiro uso:**
+  - **No MacBook:** a Gravação de Tela, e o app precisa ser aberto de novo depois de recebê-la.
+  - **Nos dois Macs:** a Rede Local.
+  - A identidade estável do "TelaExtra Dev" faz o macOS lembrar as permissões entre os builds.
 
 - **Swift Testing só com as Command Line Tools:** o Swift Build não acha o plugin de macros, que fica em `usr/lib/swift/host/plugins/testing`. Contorno: `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`, que o `scripts/verificar` já passa. O sistema de build antigo (`--build-system native`) nem acha o módulo `Testing`.
 - **Permissões do agente:** o Auto Mode recusa que o agente grave o `.claude/settings.json`. Quem instala e muda esse arquivo é o dono.
