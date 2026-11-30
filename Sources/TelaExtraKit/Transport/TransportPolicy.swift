@@ -7,8 +7,12 @@ public enum TransportPolicy {
     /// TXT record key that tells a probe listener from the Phase 1 receiver.
     public static let roleKey = "role"
     public static let probeRole = "probe"
+    /// The receiver app (#9).
+    public static let receiverRole = "receiver"
     /// Port of the probe listener when none is given.
     public static let defaultProbePort: UInt16 = 47_811
+    /// Port of the receiver app; another one is picked if it is taken (Bonjour announces whichever).
+    public static let defaultReceiverPort: UInt16 = 47_813
 
     /// Hosts the tests may connect to.
     public static let loopbackHosts: Set<String> = ["127.0.0.1", "::1", "localhost"]

@@ -42,6 +42,7 @@ enum Probe {
         --size <LxA>          Tamanho do quadro inteiro (padrão: 4096x2304).
         --tiles <N>           Faixas verticais, uma sessão cada (padrão: 1).
         --mbps <lista>        Bitrate total (padrão: 25,50).
+        --input <bgra|420v>   Os pixels dados ao codificador (padrão: bgra; 420v é o da captura).
         --seconds <N>         Duração; a primeira metade rola (padrão: 10).
         --output <pasta>      Onde gravar (padrão: ~/Library/Caches/TelaExtra/probe/streams).
         --json                Resultado em JSON.
@@ -59,6 +60,24 @@ enum Probe {
         --codec --mode --size --tiles --mbps  Como no encode (um bitrate só).
         --seconds <N>         Duração (padrão: 20).
         --json                Relatório em JSON.
+      render                  Desenha quadros NV12 com o Metal do receptor, fora da tela, e confere.
+        --size <LxA>          Quadros sintéticos desse tamanho (padrão: 4096x2304).
+        --frames <N>          Quantos quadros sintéticos (padrão: 120).
+        --file <stream.tlxv>  Em vez deles: decodifica o stream por hardware e desenha cada quadro.
+        --json                Resultado em JSON.
+      session-listen          A sessão de vídeo dos apps (no iMac), desenhando fora da tela a 60 Hz.
+        --port <N>            Porta TCP (padrão: 47814; 0 escolhe uma livre).
+        --no-bonjour --once --seconds <N>  Como no net-listen.
+      session-send            A sessão de vídeo dos apps (no MacBook) com quadros sintéticos 4096×2304 em 420v.
+        --host <nome ou IP>   Sem ele, procura o session-listen no Bonjour.
+        --port <N>            Porta TCP (padrão: 47814).
+        --seconds <N>         Duração (padrão: 20).
+        --mbps <N>            Bitrate (padrão: 25).
+        --size <LxA>          Tamanho do quadro, até 4096x2304 (padrão: 4096x2304).
+        --json                O resumo da sessão em JSON.
+      session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
+                              Sem arquivo: o mais recente de ~/Library/Caches/TelaExtra/sessoes.
+        --json                A análise em JSON.
       version                 Mostra a versão.
     """
 
@@ -81,6 +100,14 @@ enum Probe {
             return CodecCommands.decode(options)
         case "stream":
             return CodecCommands.stream(options)
+        case "render":
+            return RenderCommand.run(options)
+        case "session-listen":
+            return SessionCommands.listen(options)
+        case "session-send":
+            return SessionCommands.send(options)
+        case "session-report":
+            return SessionReportCommand.run(options)
         case "version", "--version":
             Output.line("telaextra-probe \(version)")
             return ExitCode.ok

@@ -45,7 +45,7 @@ public final class VideoEncoder: @unchecked Sendable {
         self.configuration = configuration
         let specification = EncoderSettings.specification(configuration).mapValues(\.object) as CFDictionary
         let sourceAttributes: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferPixelFormatTypeKey as String: configuration.input.pixelFormat,
             kCVPixelBufferWidthKey as String: configuration.width,
             kCVPixelBufferHeightKey as String: configuration.height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),

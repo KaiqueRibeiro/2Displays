@@ -1,11 +1,50 @@
 import Foundation
 import Network
 
+/// Keeps the list of TelaExtra listeners of one role on Bonjour, for the sender's window: the
+/// owner picks a receiver by name (`ReceiverSelection`). Never inside the tests.
+public final class ServiceWatcher: @unchecked Sendable {
+    private let browser: NWBrowser
+    private let role: String
+    private let queue = DispatchQueue(label: "local.telaextra.watcher")
+
+    public init(role: String) throws {
+        try TestEnvironment.refuseInTests("o Bonjour da rede da casa")
+        let parameters = NWParameters()
+        parameters.includePeerToPeer = false
+        browser = NWBrowser(for: .bonjourWithTXTRecord(type: TransportPolicy.serviceType, domain: nil), using: parameters)
+        self.role = role
+    }
+
+    /// `onChange` gets the whole list, sorted by name, each time it changes (on the watcher's queue).
+    public func start(onChange: @escaping @Sendable ([ServiceBrowser.Found]) -> Void) {
+        let role = self.role
+        browser.browseResultsChangedHandler = { results, _ in
+            onChange(ServiceBrowser.found(in: results, role: role))
+        }
+        browser.start(queue: queue)
+    }
+
+    public func cancel() {
+        browser.cancel()
+    }
+}
+
 /// Finds a TelaExtra listener on Bonjour (never inside the tests).
 public enum ServiceBrowser {
     public struct Found: Sendable {
         public var endpoint: NWEndpoint
         public var name: String
+    }
+
+    static func found(in results: Set<NWBrowser.Result>, role: String) -> [Found] {
+        results.compactMap { result -> Found? in
+            guard case .bonjour(let txt) = result.metadata, txt[TransportPolicy.roleKey] == role else { return nil }
+            var name = String(describing: result.endpoint)
+            if case .service(let serviceName, _, _, _) = result.endpoint { name = serviceName }
+            return Found(endpoint: result.endpoint, name: name)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     public enum BrowserError: Error, CustomStringConvertible {

@@ -1,4 +1,4 @@
-// TelaExtra (emissor, MacBook): the app that will create the virtual display and send it (#9).
+// TelaExtra (emissor, MacBook): creates the virtual display, captures it and sends it to the iMac (#9).
 import AppKit
 import TelaExtraKit
 

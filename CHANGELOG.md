@@ -4,6 +4,54 @@ Todas as mudanças relevantes do TelaExtra ficam aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.5.0] · Alpha · 2026-11-30
+
+### Adicionado
+- **O vídeo do monitor virtual no iMac** (#9): monitor virtual → ScreenCaptureKit → HEVC → TCP → decodificação por hardware → Metal em tela cheia, pixel a pixel.
+- **Emissor (`TelaExtra.app`):**
+  - **Janela:**
+    - lista os receptores da rede pelo nome e conecta só ao escolhido;
+    - mostra o estado e, a cada segundo, os quadros, o bitrate, o atraso até a tela do iMac e os descartes.
+  - **Ao conectar:** cria o monitor virtual "TelaExtra" e o captura em 4096×2304 a 60 fps, em 420v, com o cursor.
+  - **Ao desconectar ou encerrar:** desliga o monitor virtual e salva o resumo da sessão, com os números de cada segundo, em `~/Library/Caches/TelaExtra/sessoes/`.
+  - **Descarte antes do codificador:** com quadros demais dentro dele, ou bytes demais ainda sem confirmação do receptor.
+  - **Keyframe:** atende ao pedido do receptor no quadro seguinte.
+- **Receptor (`TelaExtra Receptor.app`):**
+  - se anuncia na rede com o nome do iMac e aceita uma sessão por vez;
+  - decodifica todos os quadros e mostra o mais recente a cada vsync, com o shader NV12 → RGB (BT.709) numa `CAMetalLayer` sRGB;
+  - avisa quando o iMac não está em "parece 2048 × 1152" (a imagem sai redimensionada);
+  - mantém a tela do iMac acesa durante a sessão e volta à espera quando ela acaba.
+- **Protocolo:**
+  - o combinado de vídeo no `hello` (codec, tamanho, faixas, fps) e o motivo da recusa;
+  - o `frameAck`: o receptor confirma cada quadro ao chegar;
+  - os relatórios da sessão, com o momento em que cada quadro apareceu na tela.
+  - Quadros fora do combinado fecham a conexão antes de decodificar.
+- **Sonda:**
+  - **`render`:** o Metal do receptor fora da tela, com quadros sintéticos ou um stream;
+  - **`session-listen` e `session-send`:** a sessão dos apps entre os dois Macs, com quadros sintéticos e sem tocar nas telas;
+  - **`session-report`:** lê o resumo de uma sessão (por padrão, o mais recente) e mostra:
+    - o atraso mais frequente e a distribuição dele, segundo a segundo;
+    - os segundos com travada;
+  - **`encode --input bgra|420v`.**
+
+### Mudado
+- **`scripts/empacotar`:** recusa instalar enquanto o emissor estiver aberto no MacBook ou o receptor no iMac. Instalando por cima, o app aberto continuaria com a versão anterior.
+
+### Medido
+- **Entrada do codificador:** com 420v, a codificação 4K fica uns 5 ms mais curta que com BGRA. A captura usa 420v.
+- **Metal do iMac (AMD Radeon Polaris, OCLP):**
+  - o shader dá 38 dB contra a origem;
+  - os quadros decodificados por hardware vão direto para a textura.
+- **Sessão sintética 4K pelo Wi-Fi:** 1171 de 1200 quadros enviados e decodificados, com 29 descartados antes do codificador. Da captura ao quadro desenhado: mínimo de 31 ms e mediana de 63 ms. Os picos do `awdl0` continuam nos p95.
+- **Sessões reais, da captura à tela do iMac:**
+
+  | | Wi-Fi nos dois Macs (10 min) | iMac no cabo do roteador (3,5 min) | iMac no cabo, Wi-Fi do MacBook calmo (2 min) |
+  |---|---|---|---|
+  | Atraso, mediana / p95 | 65 / 244 ms | 61 / 74 ms | 62–66 / 68–71 ms |
+  | Descartados pela rede | 18% | 0,9% | menos de 1% |
+  | Decodificados que foram à tela | 68% | 68% | 94–98% |
+- Detalhes no `NOTES.md`.
+
 ## [0.4.0] · Alpha · 2026-11-29
 
 Começo da Fase 1.

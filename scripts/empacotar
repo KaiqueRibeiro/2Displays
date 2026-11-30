@@ -8,6 +8,9 @@
 #                                     → usa os builds de debug do verificar, assina ad hoc (sem o Keychain)
 #                                       e só confere; nada é instalado (é o que os testes rodam)
 #
+# Com o emissor ou o receptor abertos, recusa instalar (código 5): quem já estava aberto continuaria
+# rodando a versão anterior.
+#
 # Na primeira assinatura com "TelaExtra Dev", o macOS pergunta se o codesign pode usar a chave:
 # responda "Sempre Permitir".
 set -uo pipefail
@@ -30,6 +33,23 @@ done
 if [[ "${TELAEXTRA_TEST:-}" == "1" && "$check" != 1 ]]; then
   echo "Recusado: dentro dos testes só o --check (assinatura ad hoc, nada instalado)."
   exit 4
+fi
+
+# Antes de compilar: instalar por cima de um app aberto deixa o processo antigo rodando com o código de
+# antes (na rodada 3 do #9, a sessão usou o emissor anterior sem ninguém perceber).
+if [[ "$check" != 1 ]]; then
+  abertos=()
+  pgrep -x TelaExtra > /dev/null && abertos+=("o TelaExtra no MacBook")
+  if [[ "$sem_imac" != 1 ]] && ssh imac pgrep -x TelaExtraReceptor > /dev/null 2>&1; then
+    abertos+=("o TelaExtra Receptor no iMac")
+  fi
+  if [[ ${#abertos[@]} -gt 0 ]]; then
+    lista="${abertos[0]}"
+    [[ ${#abertos[@]} -gt 1 ]] && lista="$lista e ${abertos[1]}"
+    echo "Recusado: está aberto $lista. Encerre com ⌘Q e rode o scripts/empacotar de novo."
+    echo "(Instalando por cima, o app aberto continuaria com a versão anterior.)"
+    exit 5
+  fi
 fi
 
 versao="$(sed -n 's/.*static let version = "\([0-9.]*\)".*/\1/p' "$raiz/Sources/TelaExtraKit/Version.swift")"

@@ -93,6 +93,38 @@ public struct VideoFrame: Equatable, Sendable {
     }
 }
 
+/// The receiver got a frame (#9), sent as soon as it arrives, before decoding. The bytes the
+/// sender sent and the receiver has not confirmed yet are the real queue: the network, the
+/// kernel's TCP buffers and Network.framework's own, together.
+public struct FrameAck: Equatable, Sendable {
+    public static let size = 12
+
+    public var sequence: UInt32
+    /// When it arrived (receiver clock).
+    public var arrivedAt: UInt64
+
+    public init(sequence: UInt32, arrivedAt: UInt64) {
+        self.sequence = sequence
+        self.arrivedAt = arrivedAt
+    }
+
+    func encoded() -> Data {
+        var writer = ByteWriter(capacity: Self.size)
+        writer.write(sequence)
+        writer.write(arrivedAt)
+        return writer.data
+    }
+
+    init(payload: Data) throws {
+        guard payload.count == Self.size else {
+            throw ProtocolError.malformedPayload(.frameAck, "\(payload.count) bytes, esperado \(Self.size)")
+        }
+        var reader = ByteReader(payload)
+        sequence = try reader.readUInt32()
+        arrivedAt = try reader.readUInt64()
+    }
+}
+
 /// Asks the sender for a key frame (the receiver lost the reference, or just joined).
 public struct KeyframeRequest: Equatable, Sendable {
     public static let size = 4

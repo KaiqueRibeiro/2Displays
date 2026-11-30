@@ -1,4 +1,5 @@
 import Foundation
+import TelaExtraKit
 
 /// Everything needed to create the virtual display, as plain values (testable without creating one).
 public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
@@ -94,18 +95,6 @@ public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
     public var targetPixels: PixelSize {
         PixelSize(width: Int(maxPixelsWide), height: Int(maxPixelsHigh))
     }
-}
-
-public struct PixelSize: Codable, Equatable, Hashable, Sendable, CustomStringConvertible {
-    public var width: Int
-    public var height: Int
-
-    public init(width: Int, height: Int) {
-        self.width = width
-        self.height = height
-    }
-
-    public var description: String { "\(width)×\(height)" }
 }
 
 /// Display P3 primaries with the D65 white point, the gamut of the iMac Retina 4K panel.

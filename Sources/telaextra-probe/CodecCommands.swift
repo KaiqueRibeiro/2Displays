@@ -18,14 +18,15 @@ enum CodecCommands {
         var height: Int
         var tiles: Int
         var megabits: Double
+        var input: PixelInput = .bgra
 
         var configuration: EncoderConfiguration {
-            EncoderConfiguration(codec: codec, width: width, height: height, megabits: megabits, lowLatency: lowLatency)
+            EncoderConfiguration(codec: codec, width: width, height: height, megabits: megabits, lowLatency: lowLatency, input: input)
         }
 
-        /// "hevc-ll-4096x2304-2faixas-25M"
+        /// "hevc-ll-4096x2304-2faixas-25M", with "-420v" for that input.
         var fileStem: String {
-            "\(codec.rawValue)-\(lowLatency ? "ll" : "normal")-\(width)x\(height)\(tiles > 1 ? "-\(tiles)faixas" : "")-\(EncoderSettings.number(megabits))M"
+            "\(codec.rawValue)-\(lowLatency ? "ll" : "normal")-\(width)x\(height)\(tiles > 1 ? "-\(tiles)faixas" : "")-\(EncoderSettings.number(megabits))M\(input == .bgra ? "" : "-\(input.label)")"
         }
     }
 
@@ -47,7 +48,7 @@ enum CodecCommands {
 
     // MARK: - encode
 
-    static let choiceValues: Set<String> = ["--codec", "--mode", "--size", "--tiles", "--mbps"]
+    static let choiceValues: Set<String> = ["--codec", "--mode", "--size", "--tiles", "--mbps", "--input"]
     static let encodeFlags: Set<String> = ["--json"]
     static let encodeValues: Set<String> = choiceValues.union(["--seconds", "--output"])
 
@@ -371,8 +372,13 @@ enum CodecCommands {
             Output.usageError("--tiles precisa ser de 1 a 4")
             return nil
         }
+        let inputs: [String: PixelInput] = ["bgra": .bgra, "420v": .yuv420v]
+        guard let input = inputs[options.value("--input") ?? "bgra"] else {
+            Output.usageError("--input precisa ser bgra ou 420v")
+            return nil
+        }
         let list = matrixWhenEmpty ? megabits : [megabits[0]]
-        return list.map { Choice(codec: codec, lowLatency: mode == "low-latency", width: parts[0], height: parts[1], tiles: tiles, megabits: $0) }
+        return list.map { Choice(codec: codec, lowLatency: mode == "low-latency", width: parts[0], height: parts[1], tiles: tiles, megabits: $0, input: input) }
     }
 }
 

@@ -20,7 +20,7 @@ public final class TiledEncoder: @unchecked Sendable {
             tile.height = rect.height
             tile.megabits = configuration.megabits * Double(rect.width) / Double(configuration.width)
             encoders.append(try VideoEncoder(configuration: tile))
-            guard let pool = PixelBuffers.makePool(width: rect.width, height: rect.height) else {
+            guard let pool = PixelBuffers.makePool(width: rect.width, height: rect.height, format: configuration.input.pixelFormat) else {
                 throw CodecError.sessionCreationFailed(-1)
             }
             pools.append(pool)

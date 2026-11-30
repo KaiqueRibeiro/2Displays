@@ -8,8 +8,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 |---|---|---|
 | Máquina | MacBook Air M2 (Mac14,2), 16 GB | iMac Retina 4K 21,5" 2017 (iMac18,2), Intel, AMD Radeon Pro (Polaris) |
 | macOS | 27.2.1 (26B131) | 26.7.2 (25G332) via OpenCore Legacy Patcher 3.0.0 |
-| Tela | 2560×1664 interna | 4096×2304 ("parece 2048×1152") |
-| Rede | Wi-Fi 6, canal 52, 80 MHz, −39 dBm, 1200 Mbps de taxa de link (`en0`) | Wi-Fi 5 (802.11ac, `en1`); firewall do macOS desligado |
+| Tela | 2560×1664 interna | 4096×2304; o padrão é "parece 2048×1152", e em 2026-11-30 estava em "parece 2304×1296" |
+| Rede | Wi-Fi 6, canal 52, 80 MHz, −39 dBm, 1200 Mbps de taxa de link (`en0`). Ponte Thunderbolt (`bridge0`) sem uso. | Ethernet de 1 Gbit/s ligada ao roteador (`en0`, desde 2026-11-30 às 02:35) e Wi-Fi 5 (802.11ac, `en1`), as duas ativas. Ponte Thunderbolt (`bridge0`) sem uso. Firewall do macOS desligado. |
 | Ferramentas | Command Line Tools com Swift 6.4.2 e SDK macOS 27.2. Sem Xcode. | Só roda os binários |
 
 ## Decisões
@@ -32,6 +32,21 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-29 | TCP sem Nagle (`noDelay`), com keepalive, e sem peer-to-peer (`includePeerToPeer = false`) | Cada mensagem sai na hora. O tráfego passa pelo Wi-Fi da casa ou pelo cabo, nunca pelo AWDL. |
 | 2026-11-29 | Os tempos de cada lado vêm do relógio monotônico (`CLOCK_UPTIME_RAW`) e se comparam pelo `ClockSync` (troca ping/pong no estilo NTP, com o menor RTT como referência) | O relógio de parede pode ser ajustado pelo NTP no meio da medição. O atraso de ida usa uma rajada de pings sem carga antes e outra depois de cada vídeo, e interpola a deriva entre as duas. |
 | 2026-11-29 | O receptor só conta como sessão a conexão que se apresentou (`hello`) | Conectar por um nome do Bonjour abre várias conexões ao mesmo tempo (IPv6 local e global); as perdedoras fecham logo, sem `hello`. Sem isso, o `net-listen --once` encerrava pela conexão errada. Vale também para o receptor da Fase 1. |
+| 2026-11-29 | A captura sai do ScreenCaptureKit em 420v (BT.709, faixa de vídeo) e vai ao codificador como está | Medido no #9: com 420v, a codificação 4K fica uns 5 ms mais curta que com BGRA (p50 25 contra 30 ms, nas mesmas condições). A conversão passa para a GPU, dentro do ScreenCaptureKit. |
+| 2026-11-29 | A cor é BT.709 em todo o caminho: a matriz da captura, a do codificador (com as primárias) e a do shader. A `CAMetalLayer` do receptor é marcada sRGB | O monitor virtual informa sRGB (#1). O shader só converte Y′CbCr em R′G′B′; a conversão para o P3 do painel fica com o macOS, na saída. Os bytes da textura ficam os decodificados. |
+| 2026-11-29 | A fila do descarte é medida pelos bytes que o receptor ainda não confirmou (`frameAck`, um por quadro, ao chegar) | O `bytesInFlight` do Network.framework só vê o que ainda não foi para o kernel. O buffer do TCP no kernel guarda megabytes: num teste com a rede travada por 2 s, a fila medida ficou em 0 e nada foi descartado. |
+| 2026-11-29 | Descarte antes do codificador com 3 quadros dentro dele ou com mais de 100 ms do bitrate sem confirmação (no mínimo 256 KiB) | A 17 ms por quadro, 3 quadros já são dois períodos de atraso. Os 100 ms seguram um pico de Wi-Fi sem empilhar imagens velhas. Um keyframe 4K passa sozinho do limite, e os quadros seguintes esperam a confirmação dele. |
+| 2026-11-29 | O `hello` do emissor leva o combinado de vídeo (codec, tamanho, faixas, fps). O receptor responde com o mesmo combinado ou com o motivo da recusa | Qualquer coisa fora do combinado fecha a conexão antes de decodificar: outro codec, outras faixas, um retângulo fora do quadro, parâmetros do codec para uma imagem maior, vídeo antes do `hello` ou um segundo `hello`. Até o pareamento (#10), qualquer aparelho da rede pode conectar. |
+| 2026-11-29 | O receptor aceita uma sessão por vez, uma faixa só e no máximo 4096×2304. Ele escuta na porta 47813 (ou numa livre) e se anuncia com `role=receiver` | Uma tela, um emissor. As duas faixas do plano B continuam na sonda. |
+| 2026-11-29 | O emissor só conecta ao receptor escolhido pelo nome na janela, e nunca a dois com o mesmo nome | Até o pareamento (#10), qualquer aparelho da rede pode se anunciar como receptor. |
+| 2026-11-29 | O receptor mostra o quadro mais novo a cada vsync (display link) e informa ao emissor quando ele chegou à tela | O atraso medido vai da captura (o horário em que o quadro chegou ao monitor virtual, dado pelo ScreenCaptureKit) até a tela do iMac. |
+| 2026-11-29 | O resumo de cada sessão do app vai para `~/Library/Caches/TelaExtra/sessoes/` em JSON | Os números da tela real saem do uso, não de um teste à parte. Fica fora do projeto, como os streams. |
+| 2026-11-30 | O resumo de cada sessão guarda também cada segundo (os números da janela do emissor), e o `telaextra-probe session-report` lê o resumo: a faixa mais frequente do atraso, a distribuição e os segundos com travada | Na rodada do roteiro, não deu para acompanhar a linha que muda a cada segundo. Lidos depois, os segundos respondem à mesma pergunta sem ninguém olhar a janela. |
+| 2026-11-30 | Um segundo "trava" quando teve descarte antes do codificador ou p95 da captura à tela acima de 150 ms | Os dois são o que o dono vê como salto: quadros que nunca saem, ou uma imagem que chega bem depois. 150 ms é mais que o dobro do p50 medido. |
+| 2026-11-30 | O receptor relata a cada 0,5 s, e o emissor fecha o segundo a cada 1 s | Com os dois em 1 s, os relógios se desencontram: numa sessão de 31 s, 6 segundos ficaram sem relatório. Com 0,5 s, nenhum. |
+| 2026-11-30 | O resumo é gravado no próprio fim da sessão, antes de o app responder ao ⌘Q | Antes, a gravação dependia da ordem de duas tarefas na thread principal, e o app podia fechar antes de gravar. |
+| 2026-11-30 | O `scripts/empacotar` recusa instalar (código 5) com o emissor aberto no MacBook ou o receptor aberto no iMac, antes de compilar | Instalando por cima, o processo aberto continua com o código anterior. Na rodada 3 do #9, a sessão usou o emissor antigo sem ninguém perceber. |
+| 2026-11-30 | Um reset vindo do outro lado (`ECONNRESET`) é o outro lado fechando, como o fechamento normal | Confirmações, pongs e relatórios não param. Quem fecha com mensagens ainda por ler manda um reset em vez do fechamento normal, e encerrar o app também. Num teste de 8 rodadas, 4 terminaram assim, e o iMac mostraria "erro de rede" depois de um **Desconectar**. Esperar o fechamento educado não resolveria o ⌘Q, em que o app sai na hora. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -45,7 +60,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
      - O `ave.hevc` declara nível 6.0 em 4096×2304, e o iMac decodifica por hardware em cerca de 4 ms. O plano B fica de reserva.
      - O H.264 em 4096×2304 nem codifica no M2.
 2. **Texto colorido com o 4:2:0.** O HEVC Main borra o realce de sintaxe. O iMac não decodifica HEVC 4:4:4 por hardware (Kaby Lake e Polaris não têm RExt). A nitidez vem do modo sem perdas da Fase 2.
-3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". O receptor precisa detectar o modo e avisar.
+3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". Desde o #9, o receptor confere o modo a cada sessão e mostra um aviso no iMac quando ele é outro.
+   - **Na primeira sessão real (2026-11-30):** o iMac estava em "parece 2304 × 1296" (4608 × 2592 de fundo, reduzido para o painel). O receptor registrou "1:1 false", e a imagem foi redimensionada duas vezes.
 4. **Cor.** O monitor virtual usa primárias Display P3/D65, iguais às do painel do iMac, e o receptor não faz conversão de cor. Essa é a condição para o critério pixel a pixel da Fase 2.
 5. **API privada `CGVirtualDisplay`.** Pode mudar a cada atualização do macOS. Plano B: adaptador HDMI "dummy" (o Air M2 aceita um só monitor externo físico).
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
@@ -53,6 +69,171 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - Pelo Wi-Fi, metade dos quadros de vídeo chegaria atrasada. Veja "Números medidos".
 
 ## Números medidos
+
+### 2026-11-30 · Rodada 4: os três modos do iMac, já com o registro por segundo (#9)
+
+- **Versões:** os apps 0.5.0 da branch do #9, com o registro por segundo, a correção do reset e a recusa do empacotar.
+- **Condições:**
+  - três sessões curtas, cada uma num modo do iMac;
+  - o MacBook pelo Wi-Fi e o iMac pelo cabo do roteador;
+  - cada sessão terminou por ⌘Q: a primeira no MacBook, as outras duas no receptor.
+- **Números** (`scripts/probe session-report`):
+
+  | Modo do iMac | Duração | Na tela | Descartes | Chegada ao iMac, p95 | Até a tela: p50 / p95 / máx | p95 do segundo, mais frequente |
+  |---|---|---|---|---|---|---|
+  | "parece 2304 × 1296" | 52 s | 97% | 1 | 24 ms | 62 / 68 / 284 ms | 50–75 ms (81% dos segundos) |
+  | **"parece 2048 × 1152" (1:1)** | 50 s | 98% | 4 | 23 ms | 64 / 71 / 225 ms | 50–75 ms (96%) |
+  | "parece 2560 × 1440" | 20 s | 94% | 6 | 24 ms | 66 / 70 / 363 ms | 50–75 ms (85%) |
+
+- **Leitura:**
+  - **Wi-Fi do MacBook calmo:** o p95 até a chegada foi de 23–24 ms, contra 67 ms na sessão anterior. Com isso, de 94 a 98% dos quadros foram à tela.
+  - **Travadas:** quase só no primeiro segundo, o do keyframe inicial, que é grande e enche a fila.
+  - **O modo do iMac não muda o atraso:** o 1:1 só afeta a nitidez.
+  - **O que sobra no atraso:** da captura ao quadro decodificado vão uns 20 ms; do decodificado à tela, uns 42 ms (2 a 3 vsyncs). Esse trecho final é o alvo do ajuste fino da Fase 2: o display link, a fila da `CAMetalLayer` e a composição do macOS.
+- **Encerramentos:**
+  - o ⌘Q no MacBook salvou o resumo ("o TelaExtra foi encerrado");
+  - o ⌘Q no receptor apareceu no MacBook como "o outro lado fechou a conexão", sem erro de rede.
+
+### 2026-11-30 · Segunda sessão real: o iMac no cabo (#9)
+
+- **Versões:** as mesmas da primeira sessão.
+  - **Receptor:** já com a correção do reset.
+  - **Emissor:** o anterior ao registro por segundo. Ele ficou aberto durante o `scripts/empacotar`, e o processo antigo continuou rodando. Daí a recusa do empacotar com os apps abertos.
+- **Condições:**
+  - 212 s (3,5 minutos) de uso com janelas e vídeos, encerrados com **Desconectar**.
+  - **Caminho:** o MacBook pelo Wi-Fi 5 GHz; o iMac pelo cabo de 1 Gbit/s até o roteador.
+  - O iMac ainda em "parece 2304 × 1296" (o receptor registrou "1:1 false").
+- **Quadros:**
+  - **Capturados e enviados:** 7.525 capturados e 7.460 enviados.
+  - **Descartados antes do codificador:** 64 (0,9%), pela rede.
+  - **Decodificados:** 7.435, sem erro.
+  - **Na tela:** 5.062 (68%).
+- **Bitrate:** 14,6 Mbps; maior fila sem confirmação, 952 KiB.
+- **Tempos:**
+
+  | Da captura até… | ms |
+  |---|---|
+  | a saída do codificador | mín −0,5 · p50 12,2 · p95 19,6 · p99 24 · máx 136 |
+  | a chegada no iMac | mín 0,9 · p50 15,6 · p95 67 · p99 97 · máx 158 |
+  | o quadro decodificado | mín 5,1 · p50 21 · p95 78 · p99 103 · máx 403 |
+  | **o quadro na tela** | **mín 41 · p50 61 · p95 74 · p99 100 · máx 228** |
+
+- **Comparação com a primeira sessão,** com o Wi-Fi nos dois Macs:
+
+  | | Wi-Fi nos dois | iMac no cabo |
+  |---|---|---|
+  | Descartados antes do codificador | 18% | 0,9% |
+  | Captura → chegada, p95 | 230 ms | 67 ms |
+  | Captura → tela, p50 / p95 / máx | 65 / 244 / 1002 ms | 61 / 74 / 228 ms |
+  | Decodificados que foram à tela | 68% | 68% |
+
+- **Leitura:**
+  - **O Wi-Fi do iMac era a maior fonte dos picos e dos descartes.** Sem ele, o p95 caiu para um terço, e os descartes quase sumiram. O dono notou travadas bem menores, e até vídeos rodando bem.
+  - **O que sobra do Wi-Fi:** o trecho do MacBook ainda dá um p95 de 67 ms até a chegada.
+  - **Quadros que não chegam à tela:** continuam em 32%. Nesta sessão, o Wi-Fi do MacBook ainda variava (p95 de 67 ms até a chegada). Na rodada 4, com ele calmo (p95 de 23 ms), foram à tela de 94 a 98%. Os quadros pulados vêm quase todos da variação do Wi-Fi, e não dos dois relógios de 60 Hz.
+
+### 2026-11-30 · Primeira sessão real do app (#9)
+
+- **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; apps 0.5.0 da branch do #9, antes do registro por segundo.
+- **Condições:**
+  - 10 minutos (603 s) de uso com janelas de verdade, encerrados com **Desconectar**.
+  - **Caminho: Wi-Fi 5 GHz nos dois Macs.** O cabo do iMac foi ligado ao roteador às 02:35, no meio da sessão (log do kernel do iMac). Uma conexão TCP aberta continua na interface em que nasceu, então a sessão inteira passou pelo Wi-Fi do iMac.
+  - O iMac em **"parece 2304 × 1296"**, e não no 1:1: a imagem foi redimensionada.
+  - O estado do `awdl0` e do Controle Universal não ficou no resumo do app.
+- **Quadros:**
+  - **Capturados:** 21.586, uns 36 por segundo na média. Com a tela parada, o ScreenCaptureKit não entrega quadro.
+  - **Enviados:** 17.670.
+  - **Descartados antes do codificador:** 3.915, **todos pela rede** (18% dos capturados). Nenhum pelo codificador ocupado.
+  - **Decodificados:** 17.616, por hardware e sem erro, com 1 keyframe e nenhum pedido de keyframe.
+  - **Na tela:** 11.948 dos 17.606 relatados (68%).
+- **Bitrate:** 12,2 Mbps na média; maior fila sem confirmação, 788 KiB.
+- **Tempos:**
+
+  | Da captura até… | ms |
+  |---|---|
+  | a saída do codificador | mín −1,3 · p50 13,5 · p95 20,6 · p99 21,7 · máx 197 |
+  | a chegada no iMac | mín 2,4 · p50 22 · p95 230 · p99 403 · máx 960 |
+  | o quadro decodificado | mín 6,7 · p50 28 · p95 237 · p99 411 · máx 965 |
+  | **o quadro na tela** | **mín 41 · p50 65 · p95 244 · p99 424 · máx 1002** |
+
+  - **Da chegada à saída do decodificador** (relógio do iMac): p50 4,8 · p95 22 · máx 241 ms.
+  - **Relógio:** erro de até 1,4 ms.
+- **Leitura:**
+  - **Codificação:** a tela real codifica mais rápido que os quadros sintéticos (p50 13,5 contra 18–25 ms), porque a área que muda costuma ser pequena.
+  - **Mínimo negativo:** o horário de captura do ScreenCaptureKit é o do vsync do monitor virtual, que às vezes cai pouco depois de o quadro já estar pronto.
+  - **Da decodificação à tela:** vão uns 37 ms no p50 (65 − 28), entre a espera do vsync, a fila da `CAMetalLayer` e a composição do macOS. É o primeiro alvo do ajuste fino da Fase 2.
+  - **Rede:** os picos do Wi-Fi mandam nos p95 (230 ms até a chegada) e nos 18% descartados. A segunda sessão, com o iMac no cabo, mostra que a maior parte vinha do Wi-Fi do iMac.
+  - **No uso:** o dono notou só as travadas já esperadas.
+- **Por segundo:** este resumo é de antes do registro e não tem os segundos. As próximas sessões têm, e o `scripts/probe session-report` mostra a análise.
+
+### 2026-11-30 · Sessões sintéticas com o registro por segundo (#9)
+
+- **Condições:**
+  - `session-listen` no iMac e `session-send --seconds 30` no MacBook: quadros sintéticos 4096×2304 em 420v, HEVC a 25 Mbps.
+  - O iMac desenha fora da tela.
+  - **Caminho:** o MacBook pelo Wi-Fi 5 GHz; o iMac recebeu pelo cabo ligado ao roteador ("cabo (en0)" no `session-listen`).
+  - O `awdl0` estava ativo e o processo `UniversalControl` rodava nos dois Macs.
+- **Primeira rodada,** com o receptor relatando a cada 1 s: 6 dos 31 segundos ficaram sem relatório. Daí a decisão dos 0,5 s.
+- **Segunda rodada,** com o receptor relatando a cada 0,5 s:
+  - **Quadros:** 1.800 capturados, 1.797 enviados e decodificados; 3 descartados, todos no primeiro segundo, depois do keyframe.
+  - **Na tela:** 75% dos que chegaram ao iMac.
+  - **Captura → tela:** mín 31 · p50 49 · p95 86 · p99 121 · máx 345 ms.
+  - **Por segundo (`session-report`):**
+    - **p50 do segundo:** o mais frequente é 50–75 ms (52% dos segundos), com mediana de 50 ms.
+    - **p95 do segundo:** o mais frequente é 50–75 ms (58%), com mediana de 73 ms.
+    - **Travadas:** só 1 segundo travou, o do keyframe inicial.
+  - **Captura → chegada ao iMac:** o p50 é de 23 ms, mas o p95 de cada segundo ficou em 75–100 ms em 84% dos segundos (96% na primeira rodada). Ou seja, quase todo segundo tem um pico de uns 80 ms no Wi-Fi do MacBook, como o ritmo de cerca de 2 picos por segundo medido no #2.
+- **Comparação com 29/11:** o p95 até a chegada caiu de 224 ms para 85 ms. No #2, o iMac estava no Wi-Fi (`en1`); hoje ele recebe pelo cabo, e só o MacBook passa pelo Wi-Fi. Parte da diferença pode vir daí; a interface do iMac na sessão sintética de 29/11 não ficou registrada.
+- **Fim da sessão:** numa terceira rodada de 10 s, já com a correção do reset, o iMac registrou o fim sem erro. Antes da correção, a segunda rodada tinha terminado com "Connection reset by peer".
+
+### 2026-11-29 · Caminho de vídeo da Fase 1 (#9)
+
+- **Versões:** MacBook com macOS 27.2.1 (26B131); iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0; sonda da branch do #9.
+- **Entrada do codificador, BGRA contra 420v:**
+  - **Comando:** `scripts/probe encode --size 4096x2304 --mbps 25 --seconds 10 --input <bgra|420v>`. Duas rodadas de cada, alternadas, com os mesmos quadros sintéticos.
+  - **Resultado:** os dois sustentam 60 fps, com o mesmo bitrate.
+
+    | Entrada | Codificação p50 (ms) | p95 | p99 |
+    |---|---|---|---|
+    | BGRA | 29,6–31,4 | 34,6–36,0 | 49–55 |
+    | **420v** | **24,9–25,2** | **28,0–29,0** | **39–41** |
+
+  - Hoje o `ave.hevc` ficou mais lento que no #3 (17 ms), nas duas entradas. As marcas de cor BT.709 não são a causa: sem elas, o BGRA deu 29 ms. Na sessão abaixo, a mesma codificação deu p50 17,6 ms.
+- **Metal do receptor, fora da tela** (`render`): quadros sintéticos 4096×2304 convertidos para NV12 (BT.709), desenhados pelo shader e lidos de volta.
+
+  | Mac | GPU | Desenho p50 / p95 (ms) | PSNR contra a origem |
+  |---|---|---|---|
+  | MacBook | Apple M2 | 3,1 / 5,6 | 39,1–39,2 dB |
+  | iMac | AMD Radeon Polaris (OCLP) | 14,4 / 17,4 | 37,8–37,9 dB |
+
+  - **O que fica no PSNR:** a perda que sobra é só a do 4:2:0. Uma matriz errada daria bem menos de 30 dB.
+  - **No iMac, com quadros decodificados por hardware** (`render --file`, o stream HEVC 4096×2304 do #3): 600 de 600 quadros desenhados, p50 7,8–8,1 ms. A saída do decodificador vai direto para a textura do Metal.
+  - **O que entra no tempo:** a leitura de volta pela PCIe, que a tela não faz.
+- **A sessão entre os dois Macs, pelo Wi-Fi** (`session-listen` no iMac, `session-send` no MacBook):
+  - **Condições:** quadros sintéticos 4096×2304 em 420v, HEVC 25 Mbps, 20 s; o iMac desenha fora da tela a 60 Hz, como o app a cada vsync. Wi-Fi 5 GHz; `awdl0` ativo nos dois Macs; o processo `UniversalControl` rodando nos dois.
+  - **Quadros:** 1200 capturados, 1171 enviados e decodificados por hardware, 0 erros, 1 keyframe, nenhum pedido de keyframe.
+    - **Descartes antes do codificador:** 29, sendo 25 por rede (10 deles logo depois do keyframe) e 4 pelo codificador ocupado.
+    - **Maior fila sem confirmação:** 700 KiB.
+  - **Tempos:**
+
+    | Da captura até… | ms |
+    |---|---|
+    | a saída do codificador | p50 17,6 · p95 26 · p99 28 · máx 98 |
+    | a chegada no iMac | mín 18 · p50 27 · p95 224 · p99 384 · máx 440 |
+    | o quadro decodificado | mín 23 · p50 73 · p95 268 · p99 421 · máx 487 |
+    | **o quadro desenhado** | **mín 31 · p50 63 · p95 267 · p99 416 · máx 493** |
+
+  - **Relógio:** erro de até 1,4 ms.
+  - **Bitrate:** 3,6 Mbps enquanto enviava; o texto sintético é fácil.
+  - **Quadros na tela:** só 713 dos 1171 decodificados foram desenhados (61%).
+    - Pelo Wi-Fi, os quadros chegam em rajadas, depois de cada pico. O receptor desenha o mais novo a cada vsync e pula os outros, o que dá uns 36 quadros/s efetivos.
+    - Na mesma rajada, da chegada até sair do decodificador vai um p50 de 21 ms (p95 152), contra os 4 ms de cada decodificação: os quadros esperam na fila uns dos outros.
+  - **Leitura:**
+    - O piso do caminho inteiro é de uns 31 ms.
+    - Os picos do `awdl0` (#2) continuam mandando nos p95.
+    - A política de descarte faz o que deve: depois de um pico, vão os quadros novos, não os velhos.
+    - Suavizar as rajadas (com um buffer, ao custo de atraso) ou tirar o Wi-Fi do caminho fica para o #6 e a Fase 2.
+- **Com a tela real:** veja "2026-11-30 · Primeira sessão real do app".
 
 ### 2026-11-29 · Codificação no M2 e decodificação no iMac (#3)
 
@@ -201,6 +382,16 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **Detalhe:** o `rtvc` não responde a `UsingHardwareAcceleratedVideoEncoder`.
 
 ## Problemas conhecidos
+
+- **Quadros pulados pelo Wi-Fi (#9):**
+  - **O que acontece:** depois de cada pico, os quadros chegam em rajada. O receptor mostra só o mais novo de cada vsync, então uma parte dos quadros decodificados nunca aparece: 39% na medição sintética de 29/11 e 32% nas duas sessões reais. Na primeira, outros 18% dos quadros capturados foram descartados antes do codificador, pela rede.
+  - **Com o iMac no cabo:** os descartes caem para 0,9%. Os 32% caem para 2–6% quando o Wi-Fi do MacBook também está calmo (rodada 4). Com o MacBook também no cabo, a variação que sobra deve sumir.
+  - **Como fica a imagem:** sempre a mais recente, mas o movimento pode parecer aos saltos.
+  - **O que pode resolver:** a medição sem `awdl0` e por cabo (#6) e o ajuste fino da Fase 2.
+- **Permissões do macOS no primeiro uso:**
+  - **No MacBook:** a Gravação de Tela, e o app precisa ser aberto de novo depois de recebê-la.
+  - **Nos dois Macs:** a Rede Local.
+  - A identidade estável do "TelaExtra Dev" faz o macOS lembrar as permissões entre os builds.
 
 - **Swift Testing só com as Command Line Tools:** o Swift Build não acha o plugin de macros, que fica em `usr/lib/swift/host/plugins/testing`. Contorno: `-Xswiftc -plugin-path -Xswiftc <CLT>/usr/lib/swift/host/plugins/testing`, que o `scripts/verificar` já passa. O sistema de build antigo (`--build-system native`) nem acha o módulo `Testing`.
 - **Permissões do agente:** o Auto Mode recusa que o agente grave o `.claude/settings.json`. Quem instala e muda esse arquivo é o dono.

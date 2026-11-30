@@ -19,6 +19,8 @@ public final class ThrottledLink: @unchecked Sendable {
     }
 
     private let targetPort: UInt16
+    /// Bytes the relay holds per direction before it stops reading (then TCP pushes back).
+    fileprivate let bufferLimit: Int
     private let queue = DispatchQueue(label: "local.telaextra.tests.throttled-link")
     private var listener: NWListener?
 
@@ -27,8 +29,9 @@ public final class ThrottledLink: @unchecked Sendable {
     private var pumps: [Pump] = []
     private var connections: [NWConnection] = []
 
-    public init(targetPort: UInt16) {
+    public init(targetPort: UInt16, bufferLimit: Int = 1 << 20) {
         self.targetPort = targetPort
+        self.bufferLimit = bufferLimit
     }
 
     /// Starts the relay and returns its port: the probe connects there instead of the listener.
@@ -124,17 +127,18 @@ public final class ThrottledLink: @unchecked Sendable {
         private var ended = false
 
         /// Above this, the relay stops reading, so TCP pushes back on the sender.
-        private let limit = 1 << 20
+        private let limit: Int
 
         init(from: NWConnection, to: NWConnection, link: ThrottledLink, onEnd: @escaping @Sendable () -> Void) {
             self.from = from
             self.to = to
             self.link = link
             self.onEnd = onEnd
+            limit = link.bufferLimit
         }
 
         func receive() {
-            from.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [self] data, _, isComplete, error in
+            from.receive(minimumIncompleteLength: 1, maximumLength: min(64 * 1024, limit)) { [self] data, _, isComplete, error in
                 if let data, !data.isEmpty { enqueue(data) }
                 if isComplete || error != nil {
                     ended = true

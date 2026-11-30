@@ -41,8 +41,30 @@ public final class SyntheticFrameSource: @unchecked Sendable {
         min(max(index, 0), scrollFrames) * pixelsPerFrame
     }
 
-    /// Writes frame `index` (or one region of it) into a BGRA buffer of the region's size.
+    /// Writes frame `index` (or one region of it) into a buffer of the region's size: BGRA as it is,
+    /// any other format (420v) drawn in BGRA and converted with the BT.709 matrix.
     public func write(frame index: Int, region: TileRect? = nil, into buffer: CVPixelBuffer) {
+        if CVPixelBufferGetPixelFormatType(buffer) != kCVPixelFormatType_32BGRA {
+            convertLock.withLock {
+                let size = PixelSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+                if scratch?.size != size {
+                    scratch = PixelBuffers.makeBuffer(width: size.width, height: size.height).map { (size, $0) }
+                }
+                if converter == nil { converter = try? PixelConverter() }
+                guard let scratch, let converter else { return }
+                writeBGRA(frame: index, region: region, into: scratch.buffer)
+                try? converter.convert(scratch.buffer, into: buffer)
+            }
+            return
+        }
+        writeBGRA(frame: index, region: region, into: buffer)
+    }
+
+    private let convertLock = NSLock()
+    private var scratch: (size: PixelSize, buffer: CVPixelBuffer)?
+    private var converter: PixelConverter?
+
+    private func writeBGRA(frame index: Int, region: TileRect?, into buffer: CVPixelBuffer) {
         let rect = region ?? TileRect(x: 0, y: 0, width: width, height: height)
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }

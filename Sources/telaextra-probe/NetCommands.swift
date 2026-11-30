@@ -66,7 +66,7 @@ enum NetCommands {
         }
 
         let stop = StopSignal()
-        let sessions = SessionLog()
+        let sessions = NetSessions()
         let started = AsyncBridge.run(stop: stop) { () -> Result<UInt16, Error> in
             do {
                 return .success(try await listener.start { connection in
@@ -207,7 +207,7 @@ enum NetCommands {
 
 /// Sessions of `net-listen`, printed as they begin and end. Called from the connection queues.
 /// Only connections that sent a hello count as sessions (for `--once`).
-final class SessionLog: @unchecked Sendable {
+final class NetSessions: @unchecked Sendable {
     private let lock = NSLock()
     private var active: [ObjectIdentifier: ProbeResponder] = [:]
     private var ended = 0

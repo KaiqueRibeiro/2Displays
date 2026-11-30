@@ -24,12 +24,14 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
     case keyframeRequest = 17
     // Reserved for Phase 2 (lossless updates): known to the parser, not sent yet.
     case tileUpdate = 18
+    // The receiver confirms each frame on arrival (#9): the sender's measure of its queue.
+    case frameAck = 19
 
     /// The largest payload accepted for this type.
     public var maximumPayload: UInt32 {
         switch self {
         case .hello: 4 * 1024
-        case .ping, .pong, .keyframeRequest: 64
+        case .ping, .pong, .keyframeRequest, .frameAck: 64
         case .stats: 1024 * 1024
         case .probeData: 4 * 1024 * 1024
         // A 4096×2304 key frame at 50 Mbps is around 1–2 MB.

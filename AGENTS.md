@@ -22,15 +22,15 @@ O plano das fases, as decisões e os números medidos estão em [`NOTES.md`](NOT
 
 | Pasta | O que tem |
 |---|---|
-| `Sources/TelaExtraKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
+| `Sources/TelaExtraKit/` | Comum ao emissor e ao receptor: protocolo, transporte, codec, sessão de vídeo (`Session/`), estatísticas, `TestEnvironment`, `Log`. Compila em arm64 e x86_64. |
 | `Sources/CGVirtualDisplayPrivate/` | Declarações da API privada do monitor virtual (crédito em `THIRD_PARTY_NOTICES.md`). |
-| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado (monitor virtual, captura, Metal). |
-| `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) para a sonda de codec e os testes. Nunca a tela real. |
+| `Sources/TelaExtraSenderCore/`, `Sources/TelaExtraReceiverCore/` | O que toca o sistema de cada lado: o monitor virtual e a captura; o Metal, o modo de tela, a tela acesa e o serviço do receptor (`ReceiverService`, testado no loopback). |
+| `Sources/SyntheticFrames/` | Quadros sintéticos (texto de código fictício com CoreText) e a captura sintética que os entrega a 60 Hz, para a sonda e os testes. Nunca a tela real. |
 | `Sources/telaextra-probe/` | CLI das provas de conceito da Fase 0. |
 | `Sources/TelaExtraSender/`, `Sources/TelaExtraReceiver/` | Os apps: `TelaExtra.app` (emissor, arm64) e `TelaExtra Receptor.app` (receptor, x86_64). |
 | `Resources/Sender/`, `Resources/Receiver/` | Os modelos de `Info.plist` dos apps; o `scripts/empacotar` preenche a versão. |
 | `testes/unidade/`, `testes/seguranca/`, `testes/e2e/` | Alvos `UnitTests`, `SecurityTests` e `EndToEndTests` (Swift Testing). |
-| `testes/apoio/` | Alvo `TestSupport`: os simulados (fonte de quadros sintética, loopback, link lento) e os dados fictícios. |
+| `testes/apoio/` | Alvo `TestSupport`: os simulados (loopback, receptor de vídeo, link lento) e os dados fictícios. |
 | `docs/` | `roadmap.md` e `testes/roteiro.md` (roteiro manual do dono). |
 
 ## Comandos
@@ -46,6 +46,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 
 - **Versão:** um lugar só, `Sources/TelaExtraKit/Version.swift` (`TelaExtra.version`). A sonda usa essa constante, e o `scripts/empacotar` lê a mesma linha para os `Info.plist`.
 - **Assinatura:** só o dono roda o `scripts/empacotar` sem `--check`. Na primeira vez, o macOS pede a senha dele para o `codesign` usar a chave. Dentro dos testes, o script recusa tudo que não for o `--check`.
+- **Apps abertos:** o `scripts/empacotar` recusa instalar (código 5) com o emissor aberto no MacBook ou o receptor aberto no iMac. O roteiro pede para fechar os dois antes.
 - **Autoteste do receptor:** o MacBook não tem o Rosetta, então o app x86_64 só roda no iMac. O `scripts/empacotar` roda o `--self-test` do receptor lá, depois de instalar.
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
@@ -54,6 +55,14 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
   2. `scp -q -r ~/Library/Caches/TelaExtra/probe/streams imac:TelaExtra/`.
   3. `scripts/imac decode --dir TelaExtra/streams`.
   - **Ao vivo:** `scripts/imac decode --listen --once --seconds 300` em segundo plano e `scripts/probe stream`.
+- **Metal do receptor:** `scripts/imac render` (quadros sintéticos) ou `ssh imac TelaExtra/telaextra-probe render --file TelaExtra/streams/<stream>.tlxv`. É fora da tela: nada aparece no iMac.
+- **Sessão dos apps entre os dois Macs, sem tocar nas telas:**
+  1. `scripts/imac session-listen --once --seconds 120` em segundo plano;
+  2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/TelaExtra/probe/<nome>.json`.
+- **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/TelaExtra/sessoes/`.
+  - `scripts/probe session-report` analisa o resumo mais recente; com `scripts/probe session-report <arquivo>`, um resumo dado (também os do `session-send --json`).
+  - A análise traz o total, o atraso mais frequente segundo a segundo e as travadas. Os números vão para o `NOTES.md`.
+  - O dono não precisa anotar números durante a sessão.
 
 - **Build fora da pasta do projeto:** a pasta é sincronizada pelo iCloud. O `verificar` usa `~/Library/Caches/TelaExtra/build/<arch>` (`--scratch-path`). Para rodar `swift build`/`swift test` à mão, passe o mesmo `--scratch-path`.
 - **Build do VS Code:**

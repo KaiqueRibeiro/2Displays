@@ -1,17 +1,12 @@
 import CoreVideo
 import Foundation
+import VideoToolbox
 
 public enum PixelBuffers {
-    /// A pool of IOSurface-backed BGRA buffers.
-    public static func makePool(width: Int, height: Int) -> CVPixelBufferPool? {
-        let attributes: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: width,
-            kCVPixelBufferHeightKey as String: height,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-        ]
+    /// A pool of IOSurface-backed buffers that Metal can also read and draw into (BGRA by default).
+    public static func makePool(width: Int, height: Int, format: OSType = kCVPixelFormatType_32BGRA) -> CVPixelBufferPool? {
         var pool: CVPixelBufferPool?
-        CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+        CVPixelBufferPoolCreate(nil, nil, attributes(width: width, height: height, format: format) as CFDictionary, &pool)
         return pool
     }
 
@@ -19,6 +14,23 @@ public enum PixelBuffers {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         return buffer
+    }
+
+    /// One buffer, without a pool.
+    public static func makeBuffer(width: Int, height: Int, format: OSType = kCVPixelFormatType_32BGRA) -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, format, attributes(width: width, height: height, format: format) as CFDictionary, &buffer)
+        return buffer
+    }
+
+    static func attributes(width: Int, height: Int, format: OSType) -> [String: Any] {
+        [
+            kCVPixelBufferPixelFormatTypeKey as String: format,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+        ]
     }
 
     /// Copies `rect` of a BGRA buffer into another BGRA buffer of the rectangle's size.

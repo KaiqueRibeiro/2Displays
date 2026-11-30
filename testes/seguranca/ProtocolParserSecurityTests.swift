@@ -46,7 +46,7 @@ struct ProtocolParserSecurityTests {
 
     @Test("An unknown type is refused")
     func unknownType() {
-        for type: UInt16 in [0, 6, 15, 19, 999, .max] {
+        for type: UInt16 in [0, 6, 15, 20, 999, .max] {
             #expect(throws: ProtocolError.unknownType(type)) {
                 try Frame.decode(header(type: type, length: 0))
             }
@@ -78,7 +78,11 @@ struct ProtocolParserSecurityTests {
             (.probeData, Data([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7])),  // flags 7
             (.hello, Data("{não é json".utf8)),
             (.hello, Data(#"{"role":"intruso"}"#.utf8)),
+            // A video offer with an unknown codec.
+            (.hello, Data(#"{"architecture":"arm64","osVersion":"x","probeVersion":"x","role":"sender","video":{"codec":"vp9","frameRate":60,"height":2304,"tiles":1,"width":4096}}"#.utf8)),
             (.stats, Data("[]".utf8)),
+            (.frameAck, Data(count: 11)),
+            (.frameAck, Data(count: 13)),
         ]
         for (type, payload) in cases {
             #expect(throws: ProtocolError.self, "\(type) com \(payload.count) bytes") {

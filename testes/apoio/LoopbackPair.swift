@@ -41,6 +41,33 @@ public final class LoopbackPair: @unchecked Sendable {
         }
     }
 
+    /// A listener that runs the receiver app's session (`VideoSessionReceiver`). `onDecoded` also
+    /// gets the receiver, to report the frames it "displayed".
+    public static func videoReceiver(
+        options: VideoSessionReceiver.Options = .init(),
+        admit: @escaping @Sendable (Hello) -> String? = { _ in nil },
+        onDecoded: @escaping @Sendable (DecodedVideo, VideoSessionReceiver) -> Void = { _, _ in },
+        onEnd: @escaping @Sendable (VideoSessionReceiver.Summary) -> Void = { _ in }
+    ) async throws -> LoopbackPair {
+        try await start { connection in
+            let box = WeakReceiver()
+            let receiver = VideoSessionReceiver(
+                connection: connection, options: options,
+                hello: { Hello(role: .listener, probeVersion: "teste", osVersion: "macOS fictício", architecture: "x86_64", system: nil) },
+                admit: admit,
+                onDecoded: { decoded in
+                    if let receiver = box.receiver { onDecoded(decoded, receiver) }
+                }
+            )
+            box.receiver = receiver
+            ResponderRegistry.shared.keep(receiver)
+            receiver.run { summary in
+                ResponderRegistry.shared.release(receiver)
+                onEnd(summary)
+            }
+        }
+    }
+
     public func connect(port: UInt16? = nil) throws -> MessageConnection {
         try MessageConnection.connect(host: "127.0.0.1", port: port ?? self.port)
     }
@@ -58,6 +85,10 @@ public enum FakeSystem {
     public static func sender() -> Hello {
         Hello(role: .sender, probeVersion: "teste", osVersion: "macOS fictício", architecture: "arm64", system: quiet)
     }
+}
+
+final class WeakReceiver: @unchecked Sendable {
+    weak var receiver: VideoSessionReceiver?
 }
 
 /// Keeps responders and receivers alive while their connection is open.
