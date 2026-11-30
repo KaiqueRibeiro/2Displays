@@ -191,6 +191,8 @@ final class ReceiverRootView: NSView {
     private var overlayWanted = false
     private var overlayTimer: Timer?
     private weak var receiver: VideoSessionReceiver?
+    /// The session's video, for the overlay to stay below the MacBook's menu bar in it.
+    private var videoSize: PixelSize?
 
     init(frame: NSRect, renderer: MetalRenderer?) {
         video = renderer.map { VideoView(frame: frame, renderer: $0) }
@@ -278,6 +280,17 @@ final class ReceiverRootView: NSView {
         overlay.show(receiver.overlayStats())
     }
 
+    /// Full screen, a new screen mode: the menu bar in the video changes size with the view.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeOverlay()
+    }
+
+    private func placeOverlay() {
+        guard let videoSize else { return }
+        overlay.moveBelowMenuBar(videoHeight: videoSize.height, containerHeight: bounds.height)
+    }
+
     func showPairingCode(_ code: String, from sender: String) {
         waiting.set(code: code, sender: sender)
     }
@@ -306,6 +319,8 @@ final class ReceiverRootView: NSView {
         video.isHidden = false
         video.start(size: size, frames: frames, receiver: receiver)
         self.receiver = receiver
+        videoSize = size
+        placeOverlay()
         updateOverlay()
         if let warning {
             banner.stringValue = warning

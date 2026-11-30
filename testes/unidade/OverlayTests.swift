@@ -122,6 +122,21 @@ struct StatsOverlayViewTests {
         #expect(view.text == OverlayText.lines(OverlaySamples.stats).joined(separator: "\n"))
     }
 
+    @Test("Below the MacBook's menu bar in any screen mode of the iMac, even a notched one's (37 points)")
+    func belowTheMenuBar() {
+        // The virtual display's 4096 × 2304 pixels are 1152 points high.
+        let modes: [CGFloat] = [1152, 1296, 1440, 2304]  // "looks like" 2048, 2304, 2560 and 4096 wide
+        for height in modes {
+            let scale = height / 1152
+            let top = StatsOverlayView.topInset(videoHeight: 2304, containerHeight: height)
+            #expect(top >= 37 * scale + StatsOverlayView.inset, "parece \(height): \(top)")
+            // And not far below it: the overlay stays in the corner.
+            #expect(top <= 41 * scale + StatsOverlayView.inset + 1, "parece \(height): \(top)")
+        }
+        #expect(StatsOverlayView.topInset(videoHeight: 2304, containerHeight: 1152) == 60)
+        #expect(StatsOverlayView.topInset(videoHeight: 2304, containerHeight: 1440) == 70)
+    }
+
     @Test("Drawn off screen: a dark, translucent box with light text, twice the points in pixels")
     func image() throws {
         let image = try #require(StatsOverlayView.image(OverlaySamples.stats, scale: 2))

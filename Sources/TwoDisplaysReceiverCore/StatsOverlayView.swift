@@ -6,6 +6,12 @@ import TwoDisplaysKit
 /// and macOS composes the two on the way out.
 public final class StatsOverlayView: NSView {
     public static let inset: CGFloat = 20
+    /// The MacBook's menu bar is in the video, at the top of the virtual display: this much of it,
+    /// in the virtual display's points, stays clear. 24 points on a screen without a notch, 37 on
+    /// the notched ones; 40 covers both.
+    public static let menuBarAllowance: CGFloat = 40
+    /// Points of the virtual display per pixel of its video (it is HiDPI: 2048 × 1152 points).
+    public static let videoPixelsPerPoint: CGFloat = 2
     /// Dark enough that colored code under it does not cross the numbers (0.62 let it through).
     static let background = NSColor(white: 0, alpha: 0.85)
     static let cornerRadius: CGFloat = 10
@@ -54,15 +60,34 @@ public final class StatsOverlayView: NSView {
         label.stringValue
     }
 
+    private var topConstraint: NSLayoutConstraint?
+
     /// Pins the overlay to the top-left corner of `container`, inside it.
     public func pin(to container: NSView) {
         translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(self)
+        let top = topAnchor.constraint(equalTo: container.topAnchor, constant: Self.inset)
         NSLayoutConstraint.activate([
             leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.inset),
-            topAnchor.constraint(equalTo: container.topAnchor, constant: Self.inset),
+            top,
             widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -2 * Self.inset),
         ])
+        topConstraint = top
+    }
+
+    /// Below the MacBook's menu bar: the video of `videoHeight` pixels fills `containerHeight` points.
+    public func moveBelowMenuBar(videoHeight: Int, containerHeight: CGFloat) {
+        let top = Self.topInset(videoHeight: videoHeight, containerHeight: containerHeight)
+        if topConstraint?.constant != top { topConstraint?.constant = top }
+    }
+
+    /// The menu bar's allowance at the scale the video is shown, and the usual margin under it.
+    /// The iMac in "looks like 2560 × 1440" shows the 1152 points of the virtual display in 1440,
+    /// so the menu bar comes out 25% taller.
+    public static func topInset(videoHeight: Int, containerHeight: CGFloat) -> CGFloat {
+        let videoPoints = CGFloat(videoHeight) / videoPixelsPerPoint
+        guard videoPoints > 0, containerHeight > 0 else { return inset + menuBarAllowance }
+        return (menuBarAllowance * containerHeight / videoPoints).rounded(.up) + inset
     }
 
     /// The overlay with `stats`, drawn off screen at `scale` pixels per point (2 on the iMac in

@@ -70,7 +70,11 @@ enum OverlayPreviewCommand {
         )
     }
 
-    /// The synthetic frame with the overlay at its place: 20 points (40 pixels) from the top-left.
+    /// A menu bar of a screen without a notch, in points.
+    static let menuBarPoints = 24
+
+    /// The synthetic frame, a band where the MacBook's menu bar would be, and the overlay at its
+    /// place below it, as on the iMac in "looks like 2048 × 1152" (one view point per video point).
     static func compose(_ overlay: CGImage) -> CGImage? {
         let source = SyntheticFrameSource(width: width, height: height, scrollFrames: 0)
         guard let buffer = PixelBuffers.makeBuffer(width: width, height: height) else { return nil }
@@ -84,9 +88,14 @@ enum OverlayPreviewCommand {
                   bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space, bitmapInfo: bitmapInfo
               )
         else { return nil }
-        let inset = Int(StatsOverlayView.inset * 2)
         // CoreGraphics counts y from the bottom.
-        context.draw(overlay, in: CGRect(x: inset, y: height - inset - overlay.height, width: overlay.width, height: overlay.height))
+        let menuBar = menuBarPoints * 2
+        context.setFillColor(CGColor(gray: 0.32, alpha: 1))
+        context.fill(CGRect(x: 0, y: height - menuBar, width: width, height: menuBar))
+        let pointsHigh = CGFloat(height) / StatsOverlayView.videoPixelsPerPoint
+        let top = Int(StatsOverlayView.topInset(videoHeight: height, containerHeight: pointsHigh) * 2)
+        let left = Int(StatsOverlayView.inset * 2)
+        context.draw(overlay, in: CGRect(x: left, y: height - top - overlay.height, width: overlay.width, height: overlay.height))
         return context.makeImage()
     }
 }
