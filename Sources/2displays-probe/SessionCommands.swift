@@ -74,7 +74,7 @@ enum SessionCommands {
     // MARK: - session-send
 
     static let sendFlags: Set<String> = ["--json", "--lossless"]
-    static let sendValues: Set<String> = ["--host", "--port", "--seconds", "--mbps", "--size"]
+    static let sendValues: Set<String> = ["--host", "--port", "--seconds", "--mbps", "--size", "--via"]
 
     static func send(_ options: Options) -> Int32 {
         guard let parsed = CodecCommands.parseCommon(options, flags: sendFlags, values: sendValues) else { return ExitCode.usage }
@@ -99,6 +99,10 @@ enum SessionCommands {
             return ExitCode.usage
         }
         let host = options.value("--host")
+        guard let route = NetCommands.parseRoute(options) else {
+            Output.usageError("--via precisa ser cabo ou qualquer")
+            return ExitCode.usage
+        }
         do {
             if let host { try TransportPolicy.checkHost(host) } else { try TestEnvironment.refuseInTests("o Bonjour da rede da casa") }
         } catch {
@@ -128,12 +132,12 @@ enum SessionCommands {
                 let connection: MessageConnection
                 if let host {
                     Output.error("Conectando a \(host):\(port)…")
-                    connection = try MessageConnection.connect(host: host, port: port)
+                    connection = try MessageConnection.connect(host: host, port: port, route: route)
                 } else {
                     Output.error("Procurando \(TransportPolicy.serviceType) (role=\(role)) no Bonjour…")
                     let found = try await ServiceBrowser.find(role: role)
-                    Output.error("Encontrado: \(found.name)")
-                    connection = try MessageConnection.connect(to: found.endpoint)
+                    Output.error("Encontrado: \(found.name) (\(route.label))")
+                    connection = try MessageConnection.connect(to: found.endpoint, route: route)
                 }
                 let capture = SyntheticCaptureSource(width: encoder.width, height: encoder.height, input: encoder.input, frames: frames, reportsDamage: lossless)
                 let sender = try VideoSessionSender(configuration: .init(encoder: encoder, mode: lossless ? .lossless : .video), connection: connection, hello: NetCommands.hello(.sender))

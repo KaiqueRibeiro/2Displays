@@ -217,6 +217,9 @@ public final class VideoSessionSender: @unchecked Sendable {
 
     public var isRunning: Bool { lock.withLock { state == .running } }
 
+    /// "cabo (en7)", "Wi-Fi (en0)": the interface the connection went through, once it is ready (#25).
+    public var interface: String? { lock.withLock { interfaceLabel } }
+
     // MARK: - Frames
 
     /// Bytes sent and not confirmed by the receiver yet: the frames on the network, in the kernel's

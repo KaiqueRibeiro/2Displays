@@ -225,29 +225,49 @@ final class SenderController {
             Task { @MainActor in await self?.disconnect(reason: "a captura parou (\(reason))") }
         }
         self.capture = capture
+        // With a cable plugged, the session goes through it; the Wi-Fi only if the iMac does not
+        // answer through it (#25).
+        let cable = await CablePresence.current()
+        var fellBack = false
         do {
             let security = TransportSecurity.preSharedKey(PreSharedKey(identity: identity.id, key: peer.key))
-            try await ConnectRetry.run(attempts: attempts, delay: .seconds(1)) { number in
-                if number > 1 { callbacks.status("Conectando a \(target.name)… (tentativa \(number))") }
-                let connection = try MessageConnection.connect(to: target.endpoint, security: security)
-                let session = try VideoSessionSender(configuration: .init(encoder: encoder, mode: mode), connection: connection, hello: .app(.sender))
-                self.session = session
-                let sessionID = ObjectIdentifier(session)
-                try await session.start(
-                    source: capture,
-                    onSnapshot: { [weak self] snapshot in Task { @MainActor in self?.show(snapshot) } },
-                    onEnd: { [weak self] summary in
-                        // Written right here, while the session ends: ⌘Q waits for `stop()`, and with it for this.
-                        let saved = SenderController.save(summary)
-                        Task { @MainActor in await self?.ended(summary, saved: saved, session: sessionID) }
+            for (index, route) in RoutePlan.routes(cableInterfaces: cable).enumerated() {
+                do {
+                    try await ConnectRetry.run(attempts: route == .cable ? 1 : attempts, delay: .seconds(1)) { number in
+                        if number > 1 { callbacks.status("Conectando a \(target.name)… (tentativa \(number))") }
+                        let connection = try MessageConnection.connect(to: target.endpoint, security: security, route: route)
+                        var configuration = VideoSessionSender.Configuration(encoder: encoder, mode: mode)
+                        if route == .cable { configuration.connectTimeout = RoutePlan.cableTimeout }
+                        let session = try VideoSessionSender(configuration: configuration, connection: connection, hello: .app(.sender))
+                        self.session = session
+                        let sessionID = ObjectIdentifier(session)
+                        try await session.start(
+                            source: capture,
+                            onSnapshot: { [weak self] snapshot in Task { @MainActor in self?.show(snapshot) } },
+                            onEnd: { [weak self] summary in
+                                // Written right here, while the session ends: ⌘Q waits for `stop()`, and with it for this.
+                                let saved = SenderController.save(summary)
+                                Task { @MainActor in await self?.ended(summary, saved: saved, session: sessionID) }
+                            }
+                        )
                     }
-                )
+                    break
+                } catch {
+                    // Through the cable it did not answer: the Wi-Fi next. A refusal is an answer.
+                    let last = index == RoutePlan.routes(cableInterfaces: cable).count - 1
+                    guard route == .cable, !last, RoutePlan.fallsBack(after: error), phase == .connecting else { throw error }
+                    fellBack = true
+                    log.notice("No answer through the cable (\(String(describing: error), privacy: .public)); trying any route")
+                    callbacks.status("O iMac não respondeu pelo cabo; conectando pelo Wi-Fi…")
+                }
             }
             guard phase == .connecting else { return }
             phase = .running
             // Only when checked: unchecked leaves the iMac's own choice (S) alone.
             if overlayOnIMac { session?.setOverlay(true) }
-            callbacks.status("Conectado a \(target.name). Arraste janelas para o monitor “2Displays”; a posição dele fica em Ajustes do Sistema → Monitores.")
+            let via = session?.interface.map { " pelo \($0)" } ?? ""
+            let warning = fellBack ? " O cabo está ligado, mas o iMac não respondeu por ele: confira o cabo e a rede do iMac." : ""
+            callbacks.status("Conectado a \(target.name)\(via).\(warning) Arraste janelas para o monitor “2Displays”; a posição dele fica em Ajustes do Sistema → Monitores.")
         } catch {
             callbacks.status("Não conectou a \(target.name): \(error). Se o iMac foi pareado com outro MacBook, pareie de novo.")
             await teardown()

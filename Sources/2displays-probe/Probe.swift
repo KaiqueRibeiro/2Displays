@@ -37,6 +37,7 @@ enum Probe {
         --video-seconds <N>   Cada carga de vídeo simulado (padrão: 20; 0 pula).
         --video-mbps <lista>  Bitrates do vídeo simulado (padrão: 25,50).
         --tls                 TLS 1.2 com a chave pública de medição: mede o custo do TLS, não protege nada.
+        --via <cabo|qualquer> cabo: só pelo cabo (Wi-Fi proibido); qualquer: o que o sistema escolher (padrão).
         --json                Relatório em JSON.
       encode                  Codifica quadros sintéticos (no MacBook) e grava os streams.
                               Sem --codec, --mode, --size e --tiles: a matriz inteira da issue #3.
@@ -78,6 +79,7 @@ enum Probe {
         --mbps <N>            Bitrate (padrão: 25).
         --size <LxA>          Tamanho do quadro, até 4096x2304 (padrão: 4096x2304).
         --lossless            O modo sem perdas (#19): quadros BGRA e a conferência pixel a pixel no fim.
+        --via <cabo|qualquer> Como no net-run.
         --json                O resumo da sessão em JSON.
       session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
                               Sem arquivo: o mais recente de ~/Library/Caches/2Displays/sessoes.

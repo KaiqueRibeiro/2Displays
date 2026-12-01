@@ -112,6 +112,7 @@ struct ProbeSessionCLITests {
         ["session-send", "--host", "127.0.0.1", "--size", "8192x4608"],
         ["session-send", "--host", "127.0.0.1", "--port", "0"],
         ["session-send", "--desconhecida"],
+        ["session-send", "--host", "127.0.0.1", "--via", "ar"],
         ["session-report", "a.json", "b.json"],
         ["session-report", "--desconhecida"],
     ])

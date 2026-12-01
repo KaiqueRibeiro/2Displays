@@ -58,6 +58,22 @@ struct ProbeNetCLITests {
         _ = listener.waitForExit(timeout: 10)
     }
 
+    @Test("--via cabo keeps the connection off the Wi-Fi; on loopback, which is not Wi-Fi, it still runs (#25)")
+    func viaCable() throws {
+        let listener = try BackgroundProcess(probe(), ["net-listen", "--no-bonjour", "--port", "0", "--once", "--seconds", "30"])
+        defer { listener.terminate() }
+        let port = try #require(listener.waitForLine { line -> UInt16? in
+            guard let range = line.range(of: "Escutando na porta ") else { return nil }
+            return UInt16(line[range.upperBound...].prefix { $0.isNumber })
+        })
+        let run = try ProcessRunner.run(probe(), ["net-run", "--host", "127.0.0.1", "--port", String(port), "--json", "--via", "cabo"] + Self.quickRun)
+        #expect(run.exitCode == 0, "stderr: \(run.standardError)")
+        let report = try JSONDecoder().decode(NetworkProbeReport.self, from: Data(run.standardOutput.utf8))
+        #expect(report.passed)
+        #expect(report.path?.interfaceType == "loopback")
+        _ = listener.waitForExit(timeout: 10)
+    }
+
     @Test("TLS on one side only: no measurement, a failure (never plain bytes taken for TLS)")
     func tlsOnOneSide() throws {
         let listener = try BackgroundProcess(probe(), ["net-listen", "--no-bonjour", "--port", "0", "--seconds", "20", "--tls"])
@@ -148,6 +164,8 @@ struct ProbeNetCLITests {
         ["net-run", "--video-mbps", "25,abc"],
         ["net-run", "--video-mbps", "0"],
         ["net-run", "--host"],
+        ["net-run", "--host", "127.0.0.1", "--via", "ar"],
+        ["net-run", "--via"],
     ])
     func usageErrors(arguments: [String]) throws {
         let result = try ProcessRunner.run(probe(), arguments)
