@@ -14,6 +14,10 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     public let frameRate: Double
     /// Frames delivered back to back at each tick (2: a burst that a busy encoder must drop).
     public let burst: Int
+    /// Whether each frame says what changed, like ScreenCaptureKit does (#18): the whole frame
+    /// while it scrolls (and for the first frame), nothing once it is still. The truth is known
+    /// here, so the tests can check the audit against it.
+    public let reportsDamage: Bool
 
     private let pool: CVPixelBufferPool
     private let referencePool: CVPixelBufferPool
@@ -23,12 +27,13 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     private var next = 0
     private var indexByTime: [UInt64: Int] = [:]
 
-    public init(width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1) {
+    public init(width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1, reportsDamage: Bool = false) {
         source = SyntheticFrameSource(width: width, height: height, scrollFrames: frames / 2)
         self.input = input
         self.frames = frames
         self.frameRate = frameRate
         self.burst = max(1, burst)
+        self.reportsDamage = reportsDamage
         pool = PixelBuffers.makePool(width: width, height: height, format: input.pixelFormat)!
         referencePool = PixelBuffers.makePool(width: width, height: height)!
     }
@@ -79,7 +84,13 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
                 while indexByTime[time] != nil { time += 1 }
                 indexByTime[time] = index
             }
-            handler(CapturedFrame(buffer: buffer, captureTime: time))
+            handler(CapturedFrame(buffer: buffer, captureTime: time, damage: reportsDamage ? damage(index) : nil))
         }
+    }
+
+    /// The whole frame when it differs from the one before (the first frame, and while scrolling).
+    func damage(_ index: Int) -> FrameDamage {
+        let moved = index == 0 || source.offset(for: index) != source.offset(for: index - 1)
+        return FrameDamage(rects: moved ? [CGRect(x: 0, y: 0, width: source.width, height: source.height)] : [], scaleFactor: 2)
     }
 }

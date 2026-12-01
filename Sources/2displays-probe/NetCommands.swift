@@ -26,7 +26,7 @@ enum NetCommands {
 
     // MARK: - net-listen
 
-    static let listenFlags: Set<String> = ["--no-bonjour", "--once"]
+    static let listenFlags: Set<String> = ["--no-bonjour", "--once", "--tls"]
     static let listenValues: Set<String> = ["--port", "--seconds"]
 
     static func listen(_ options: Options) -> Int32 {
@@ -53,10 +53,13 @@ enum NetCommands {
         }
         let advertise = !options.flag("--no-bonjour")
         let once = options.flag("--once")
+        let tls = options.flag("--tls")
 
         let listener: MessageListener
         do {
-            listener = try MessageListener(options: .init(port: port, advertise: advertise, serviceName: "2Displays sonda"))
+            var listenOptions = MessageListener.Options(port: port, advertise: advertise, serviceName: "2Displays sonda")
+            if tls { listenOptions.security = MeasurementKey.security }
+            listener = try MessageListener(options: listenOptions)
         } catch let error as TestEnvironmentError {
             Output.error("Recusado: \(error)")
             return ExitCode.refused
@@ -84,7 +87,7 @@ enum NetCommands {
             return ExitCode.checkFailed
         }
 
-        Output.line("Escutando na porta \(boundPort)" + (advertise ? " (Bonjour \(TransportPolicy.serviceType), role=\(TransportPolicy.probeRole))." : ", sem Bonjour."))
+        Output.line("Escutando na porta \(boundPort)" + (advertise ? " (Bonjour \(TransportPolicy.serviceType), role=\(TransportPolicy.probeRole))" : ", sem Bonjour") + (tls ? ", com TLS (chave pública de medição)." : "."))
         Output.line(once ? "Encerra depois da primeira sessão. Ctrl+C encerra antes." : "Ctrl+C encerra.")
         stop.wait(timeout: seconds ?? .greatestFiniteMagnitude) { once && sessions.endedCount > 0 }
 
@@ -98,7 +101,7 @@ enum NetCommands {
 
     // MARK: - net-run
 
-    static let runFlags: Set<String> = ["--json"]
+    static let runFlags: Set<String> = ["--json", "--tls"]
     static let runValues: Set<String> = ["--host", "--port", "--ping-seconds", "--throughput-seconds", "--video-seconds", "--video-mbps"]
 
     static func run(_ options: Options) -> Int32 {
@@ -152,6 +155,7 @@ enum NetCommands {
 
         let stop = StopSignal()
         let json = options.flag("--json")
+        let security: TransportSecurity = options.flag("--tls") ? MeasurementKey.security : .plain
         let probe = NetworkProbe(configuration: configuration)
         let sender = hello(.sender)
         let outcome = AsyncBridge.run(stop: stop) { () -> Result<NetworkProbeReport, Error> in
@@ -159,12 +163,12 @@ enum NetCommands {
                 let connection: MessageConnection
                 if let host {
                     Output.error("Conectando a \(host):\(port)…")
-                    connection = try MessageConnection.connect(host: host, port: port)
+                    connection = try MessageConnection.connect(host: host, port: port, security: security)
                 } else {
                     Output.error("Procurando \(TransportPolicy.serviceType) no Bonjour…")
                     let found = try await ServiceBrowser.find()
                     Output.error("Encontrado: \(found.name)")
-                    connection = try MessageConnection.connect(to: found.endpoint)
+                    connection = try MessageConnection.connect(to: found.endpoint, security: security)
                 }
                 return .success(await probe.run(connection: connection, sender: sender) { Output.error($0) })
             } catch {

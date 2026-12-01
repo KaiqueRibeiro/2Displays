@@ -90,6 +90,28 @@ enum SessionReportCommand {
             }
             Output.line("Piores segundos (p95): " + worst.joined(separator: " · "))
         }
+        if let damage = report.damage { printDamage(damage) }
+    }
+
+    /// The screen's changes and the check of ScreenCaptureKit's rects (#18).
+    static func printDamage(_ damage: SessionReport.Damage) {
+        let total = damage.total
+        Output.line("")
+        Output.line("Mudanças na tela (retângulos do ScreenCaptureKit, células de \(damage.cell) px): \(total.frames) quadros, \(total.rects) retângulos, \(total.emptyFrames) quadros sem retângulo" + (total.scaleFactor.map { String(format: "; escala informada %.1f", $0) } ?? "") + ".")
+        if total.audited > 0 {
+            Output.line("Auditoria: \(total.audited) pares de quadros comparados byte a byte, \(total.changedCells) células mudaram.")
+            Output.line("  fora dos retângulos (eles esqueceram): \(total.missedAsPixels) lendo como pixels · \(total.missedAsPoints) lendo como pontos")
+            Output.line("  dentro dos retângulos sem mudar: \(total.extraAsPixels) como pixels · \(total.extraAsPoints) como pontos")
+            Output.line("  pares sem retângulo com bytes diferentes: \(total.changedWithoutRects)")
+            Output.line("  Os retângulos estão em \(damage.unit ?? "?").")
+        } else {
+            Output.line("Auditoria: nenhum par comparado ainda.")
+        }
+        if let raw = damage.rawMegabytesPerSecond {
+            let common = raw.mostCommon
+            Output.line("Sem perdas, bytes BGRA antes de comprimir, por segundo com a tela mudando (MB/s): mais frequente \(common.label()) (\(common.seconds) s, \(percent(common.seconds, of: raw.seconds))) · mediana \(String(format: "%.1f", raw.median)) · máx \(String(format: "%.0f", damage.rawMegabytesPerSecondMax ?? 0))")
+            Output.line("  " + raw.ranges.map { "\($0.label()): \($0.seconds)" }.joined(separator: " · "))
+        }
     }
 
     /// mm:ss since the start of the session.

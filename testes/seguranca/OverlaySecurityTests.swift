@@ -40,6 +40,8 @@ struct OverlaySecurityTests {
             ("atraso absurdo", try encoded { $0.snapshot.captureToDisplayedP95 = 2e9 }),
             ("interface longa", try encoded { $0.interface = String(repeating: "x", count: SenderStats.maxInterfaceLength + 1) }),
             ("número que não cabe num Double", Data(valid.replacingOccurrences(of: "12.5", with: "1e400").utf8)),
+            ("mudanças da tela negativas", try encoded { var damage = DamageInterval(); damage.missedAsPixels = -1; $0.snapshot.damage = damage }),
+            ("escala absurda", try encoded { var damage = DamageInterval(); damage.scaleFactor = 1e6; $0.snapshot.damage = damage }),
         ]
     }
 

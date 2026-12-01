@@ -40,6 +40,7 @@ public struct NetworkProbe: Sendable {
         var phase = Phase.connect
         do {
             report.path = try await inbox.wait("a conexão", timeout: 10, inactivity: false) { $0.path }
+            report.tls = connection.negotiatedTLS.map { MeasurementKey.describe(version: $0.version, cipherSuite: $0.cipherSuite) }
             phase = .hello
             connection.send(.hello(sender))
             report.receiver = try await inbox.wait("a apresentação do outro lado", timeout: configuration.responseTimeout) { $0.hello }

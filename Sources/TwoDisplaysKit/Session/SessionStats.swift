@@ -5,10 +5,13 @@ import Foundation
 public struct CapturedFrame: @unchecked Sendable {
     public var buffer: CVPixelBuffer
     public var captureTime: UInt64
+    /// What changed since the frame before, as ScreenCaptureKit tells it (#18); nil when unknown.
+    public var damage: FrameDamage?
 
-    public init(buffer: CVPixelBuffer, captureTime: UInt64) {
+    public init(buffer: CVPixelBuffer, captureTime: UInt64, damage: FrameDamage? = nil) {
         self.buffer = buffer
         self.captureTime = captureTime
+        self.damage = damage
     }
 }
 
@@ -43,11 +46,15 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     public var clockUncertainty: Double?
     /// Key frames sent in the interval (#11). nil in the summaries written before.
     public var keyFrames: Int? = nil
+    /// What changed on the screen in the interval, and the check of ScreenCaptureKit's rects (#18).
+    /// nil without rects (synthetic frames) and in the summaries written before.
+    public var damage: DamageInterval? = nil
 
     public init(
         seconds: Double, framesCaptured: Int, framesSent: Int, framesDropped: Int, megabits: Double,
         captureToEncodedP50: Double?, captureToArrivalP95: Double?, captureToDisplayedP50: Double?, captureToDisplayedP95: Double?,
-        framesReported: Int, framesDisplayed: Int, queuedBytes: Int, clockUncertainty: Double?, keyFrames: Int? = nil
+        framesReported: Int, framesDisplayed: Int, queuedBytes: Int, clockUncertainty: Double?, keyFrames: Int? = nil,
+        damage: DamageInterval? = nil
     ) {
         self.seconds = seconds
         self.framesCaptured = framesCaptured
@@ -63,6 +70,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         self.queuedBytes = queuedBytes
         self.clockUncertainty = clockUncertainty
         self.keyFrames = keyFrames
+        self.damage = damage
     }
 }
 
@@ -131,6 +139,7 @@ final class SessionRecorder: @unchecked Sendable {
         var reported = 0
         var displayed = 0
         var keyFrames = 0
+        var damage: DamageInterval?
     }
 
     private let lock = NSLock()
@@ -159,6 +168,15 @@ final class SessionRecorder: @unchecked Sendable {
         lock.withLock {
             summary.framesCaptured += 1
             interval.captured += 1
+        }
+    }
+
+    /// One frame's rects and, now and then, their check (#18).
+    func damaged(_ frame: DamageInterval) {
+        lock.withLock {
+            var damage = interval.damage ?? DamageInterval()
+            damage.add(frame)
+            interval.damage = damage
         }
     }
 
@@ -253,7 +271,8 @@ final class SessionRecorder: @unchecked Sendable {
                 framesDisplayed: interval.displayed,
                 queuedBytes: queuedBytes,
                 clockUncertainty: clock?.uncertaintyMilliseconds,
-                keyFrames: interval.keyFrames
+                keyFrames: interval.keyFrames,
+                damage: interval.damage
             )
             if intervals.count < Self.maxIntervals { intervals.append(snapshot) }
             interval = Interval()
