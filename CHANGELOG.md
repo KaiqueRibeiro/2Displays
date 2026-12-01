@@ -4,6 +4,29 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.9.0] · Beta · 2026-12-01
+
+### Adicionado
+- **Modo sem perdas** (#19): com a tela parada, o iMac mostra exatamente os bytes da tela do MacBook. Acaba o borrão de cor do texto colorido.
+  - **Na janela do MacBook:** "Modo: Só vídeo / Sem perdas". Vale na próxima conexão e fica lembrado entre as aberturas.
+  - **O "Só vídeo" continua sendo o caminho de antes**, intacto.
+  - **Como funciona:**
+    - o MacBook captura em BGRA e guarda uma cópia do que o iMac tem;
+    - compara célula por célula (64 px), guiado pelos retângulos do ScreenCaptureKit e por uma varredura de fundo;
+    - manda só as células que mudaram, juntas por linha e comprimidas com LZ4 (cor sólida em 4 bytes, ou brutas quando não comprimem).
+  - **No iMac:** os pedaços vão numa textura que guarda a tela inteira, aplicados na ordem de chegada. A textura aparece quando muda.
+  - **Rede cheia:** nada é descartado. O MacBook espera e manda depois os pixels mais novos.
+  - **Conferência pixel a pixel:** com a tela parada, o MacBook manda um hash por célula, e o iMac lê a sua textura de volta e compara. O resultado fica no resumo da sessão.
+  - **Limite:** rolagens e vídeos ficam lentos (cerca de 15 quadros por segundo com a tela 4K inteira mudando). O modo automático (0.11.0) resolve isso.
+- **Protocolo:**
+  - `tileUpdate` (18) passa a valer, com até 4 MB por mensagem;
+  - `verify` (20) e `verifyResult` (21) são novos;
+  - o combinado ganha o modo e o tamanho da célula. Um app da versão anterior se recusa com a mensagem "instale a mesma versão nos dois Macs".
+- **Sonda:**
+  - `session-send --lossless` faz a sessão sem perdas entre os dois Macs, com quadros sintéticos e a conferência no fim;
+  - o `session-listen` aplica os pedaços na GPU do iMac, fora da tela.
+- **`session-report`:** mostra o modo e as conferências pixel a pixel.
+
 ## [0.8.0] · Beta · 2026-11-30
 
 Primeira versão da Fase 2 (qualidade "quase HDMI"): mede antes de construir o modo sem perdas. Nada muda no que o iMac mostra.

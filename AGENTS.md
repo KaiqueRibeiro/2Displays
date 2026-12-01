@@ -65,6 +65,8 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 - **Sessão dos apps entre os dois Macs, sem tocar nas telas:**
   1. `scripts/imac session-listen --once --seconds 120` em segundo plano;
   2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/2Displays/probe/<nome>.json`.
+  - **O modo sem perdas:** `session-send --lossless`, com a conferência pixel a pixel no fim.
+  - **Tempos do emissor:** a sonda é build de debug, e os apps são release. Para os tempos de montar os pedaços sem perdas, compile a sonda em release (`swift build -c release --product 2displays-probe --scratch-path ~/Library/Caches/2Displays/build/arm64-release`) e rode o binário de `…/arm64-release/release/`.
 - **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/2Displays/sessoes/`.
   - `scripts/probe session-report` analisa o resumo mais recente; com `scripts/probe session-report <arquivo>`, um resumo dado (também os do `session-send --json`).
   - A análise traz o total, o atraso mais frequente segundo a segundo e as travadas. Os números vão para o `NOTES.md`.

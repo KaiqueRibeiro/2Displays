@@ -66,6 +66,11 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O modo sem perdas (#19) compara a tela em células de 64 px. As células alteradas vizinhas na mesma linha vão juntas, num pedaço só | Na sessão auditada, os retângulos do ScreenCaptureKit cobriram 52% da tela por quadro, quando só 11% mudou. Comparar célula por célula corta ~4,8× os bytes, e células pequenas cortam mais. Juntar as vizinhas evita o custo de muitas cópias pequenas no iMac (2.304 cópias de 64 px levam 26 ms, 144 de 256 px levam 7,5 ms) e melhora a compressão. |
 | 2026-11-30 | Na volta, cada pedaço tem uma folga própria depois dele, e cada thread tem o seu buffer de trabalho do Compression | Medido na 0.8.0: o decodificador escreve no byte extra da conferência de tamanho. Com os pedaços colados, esse byte era o primeiro do vizinho, escrito por outra thread, e a ida e volta saiu errada. Sem buffer de trabalho, o Compression aloca e zera um a cada pedaço (~200 MB/s). |
 | 2026-11-30 | A sonda de rede ganhou `--tls` com uma chave fixa e pública, derivada de um texto: não protege nada, e um teste de segurança garante que os apps nunca a usam | Os dois lados da medição, em dois Macs, precisam da mesma chave. Uma chave aleatória teria de ser impressa ou passada na linha de comando. |
+| 2026-12-01 | Modo sem perdas (#19): o MacBook guarda uma cópia exata do que o iMac tem e compara as células candidatas (as que os retângulos cobrem, mais uma fatia de varredura por atualização: a tela inteira a cada 36) com ela. Quando a tela para por 150 ms, varre tudo uma vez | A sessão auditada da 0.8.0 mostrou que os retângulos quase não esquecem mudanças, mas esquecem algumas, e cobrem 4,8× mais que o que mudou. Comparar com a cópia corta os bytes e corrige o que foi esquecido. |
+| 2026-12-01 | Nenhum pedaço sem perdas é descartado. Com mais de 1 MB sem confirmação, os quadros esperam numa caixa que guarda só o mais novo (e os retângulos de todos), e a próxima atualização leva o iMac direto a ele | Um pedaço depende do que o iMac já tem: descartá-lo deixaria a tela errada até a próxima mudança daquela célula. Os quadros pulados viram "descartados pela rede" no resumo, mas nada se perde. |
+| 2026-12-01 | No iMac, os pedaços vão para uma fila ordenada (`LosslessInbox`), e não para o "mais novo" do vídeo. A cada vsync, todos são aplicados na textura persistente, em ordem, numa fila só do Metal, e a textura aparece quando uma captura inteira chegou. Com mais de 256 MB parados na fila, ela é esvaziada e o iMac pede a tela inteira de novo | Cada pedaço se apoia nos anteriores. O limite protege a memória se a tela parar de esvaziar a fila (o app escondido, por exemplo). |
+| 2026-12-01 | A conferência pixel a pixel usa um hash por célula (FNV-1a de 8 em 8 bytes), feito pelo MacBook sobre a sua cópia e pelo iMac sobre a textura lida de volta, 1 s depois que a tela parou e tudo foi confirmado | O critério da Fase 2 conferido na tela real (Polaris com OCLP), e não só nos testes. O hash só serve para achar diferença: não protege nada. |
+| 2026-12-01 | Um app de outra versão se recusa com uma mensagem clara ("instale a mesma versão nos dois Macs"), sem mudar a versão do protocolo | Um receptor anterior à 0.9.0 devolve o combinado sem os campos novos; o emissor reconhece isso. Os arquivos `.tlxv` antigos continuam legíveis. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -89,6 +94,24 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - **Com o iMac no cabo (2026-11-30, #18):** o Wi-Fi do MacBook alterna entre trechos calmos (ping p50 2,6 ms, sem picos, ~820 Mbit/s) e trechos com picos (p95 218 ms, ~176 Mbit/s), com o `awdl0` ativo nos dois.
 
 ## Números medidos
+
+### 2026-12-01 · Modo sem perdas entre os dois Macs, quadros sintéticos (#19)
+
+- **Versões:** sonda da branch do #19, MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0.
+- **Condições:**
+  - `session-send --lossless --seconds 10`, 4096×2304, MacBook pelo Wi-Fi e iMac pelo cabo;
+  - os primeiros 5 s rolam, mudando a tela inteira a cada quadro, e os 5 s seguintes ficam parados;
+  - o iMac aplica os pedaços na GPU (Polaris) e lê a textura de volta para conferir.
+- **Emissor em release** (como no app):
+  - ~15 atualizações da tela inteira por segundo durante a rolagem, ~300 Mbit/s;
+  - montar os pedaços: p50 38 ms;
+  - captura até a tela: p50 83 ms, p95 113 ms;
+  - **conferência:** 1 de 1 exata, nenhuma célula diferente.
+- **Emissor em debug** (a sonda de sempre): ~4 atualizações por segundo, captura até a tela p50 166 ms. A diferença é só do build.
+- **Conclusão:**
+  - a rede não é o limite: 2,9 MB por atualização chegaram em ~28 ms;
+  - o limite é montar e comprimir a tela inteira;
+  - no uso comum, as mudanças são pequenas (24% dos segundos com menos de 1 MB/s bruto, #18).
 
 ### 2026-11-30 · Medições para o modo sem perdas (#18)
 
