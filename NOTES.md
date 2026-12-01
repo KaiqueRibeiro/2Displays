@@ -62,7 +62,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O fundo do painel tem 85% de opacidade | Na prévia fora da tela (`overlay-preview`), com 62% o código colorido de baixo atravessava a caixa e atrapalhava a leitura dos números. |
 | 2026-11-30 | Fase 2 em cinco versões, na ordem: medir (0.8.0, #18), sem perdas (0.9.0, #19), mais espaço com nitidez (0.10.0, #20, só com a sonda favorável), automático (0.11.0, #21), ajuste fino (0.12.0, #22) | Os riscos primeiro, como na Fase 0. O dono trouxe o item de resolução da Fase 3 para cá. Com o iMac em "parece 2560 × 1440", a imagem é ampliada e reduzida, e esse borrão é do tamanho do que o modo sem perdas tira. |
 | 2026-11-30 | O emissor não confia só nos retângulos alterados do ScreenCaptureKit. O modo sem perdas (#19) guarda o que o iMac tem e manda o que difere | A Apple não documenta se os retângulos vêm em pontos ou pixels, a que quadro se referem, nem se incluem o cursor. A auditoria da 0.8.0 mede isso no uso real: compara um par de quadros seguidos a cada 10, byte a byte, em células de 64 px. |
-| 2026-11-30 | Pedaços sem perdas: LZ4 bruto (`COMPRESSION_LZ4_RAW`), cada pedaço comprimido sozinho, com cor sólida em 4 bytes e o pedaço bruto quando não comprime. O tamanho do pedaço sai da sessão auditada | Medido na 0.8.0: no código sintético, o LZ4 dá 13–16× e comprime um quadro 4K em 4,5–10 ms no M2. O LZFSE dá 17–33×, mas leva 2 a 4 vezes mais. Com o Wi-Fi calmo sobram ~820 Mbit/s, então banda não é o limite; o tempo é. |
+| 2026-11-30 | Pedaços sem perdas: LZ4 bruto (`COMPRESSION_LZ4_RAW`), cada pedaço comprimido sozinho, com cor sólida em 4 bytes e o pedaço bruto quando não comprime | Medido na 0.8.0: no código sintético, o LZ4 dá 13–16× e comprime um quadro 4K em 4,5–10 ms no M2. O LZFSE dá 17–33×, mas leva 2 a 4 vezes mais. Com o Wi-Fi calmo sobram ~820 Mbit/s, então banda não é o limite; o tempo é. |
+| 2026-11-30 | O modo sem perdas (#19) compara a tela em células de 64 px. As células alteradas vizinhas na mesma linha vão juntas, num pedaço só | Na sessão auditada, os retângulos do ScreenCaptureKit cobriram 52% da tela por quadro, quando só 11% mudou. Comparar célula por célula corta ~4,8× os bytes, e células pequenas cortam mais. Juntar as vizinhas evita o custo de muitas cópias pequenas no iMac (2.304 cópias de 64 px levam 26 ms, 144 de 256 px levam 7,5 ms) e melhora a compressão. |
 | 2026-11-30 | Na volta, cada pedaço tem uma folga própria depois dele, e cada thread tem o seu buffer de trabalho do Compression | Medido na 0.8.0: o decodificador escreve no byte extra da conferência de tamanho. Com os pedaços colados, esse byte era o primeiro do vizinho, escrito por outra thread, e a ida e volta saiu errada. Sem buffer de trabalho, o Compression aloca e zera um a cada pedaço (~200 MB/s). |
 | 2026-11-30 | A sonda de rede ganhou `--tls` com uma chave fixa e pública, derivada de um texto: não protege nada, e um teste de segurança garante que os apps nunca a usam | Os dois lados da medição, em dois Macs, precisam da mesma chave. Uma chave aleatória teria de ser impressa ou passada na linha de comando. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
@@ -119,6 +120,37 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - O "parece 2048 × 1152" também aparece na lista.
   - **Remoção:** com a tela do MacBook dormindo, o monitor levou menos de 1 minuto para sumir depois de encerrado, e não os 5 s que a sonda espera. Veja "Problemas conhecidos".
   - **Conclusão:** a resolução (#20) é viável.
+- **Sessão real auditada** (rodada 1 da 0.8.0, `scripts/probe session-report`):
+  - **Condições:**
+    - 909 s pelo Wi-Fi do MacBook, com o iMac no cabo;
+    - uso misto: coisas rodando e um tempo parado;
+    - terminou no iMac.
+  - **Vídeo, igual às rodadas anteriores (a auditoria não pesou):**
+    - 35.586 quadros capturados, 40 descartados pela rede;
+    - 98% dos que chegaram ao iMac foram para a tela;
+    - captura até a tela: p50 63 ms, p95 74 ms;
+    - 17 segundos com travada.
+  - **Os retângulos estão em pixels:**
+    - em 3.558 pares comparados byte a byte, esqueceram 125 células;
+    - lidos como pontos, esqueceriam 73.181;
+    - a escala informada é 2.
+  - **Os retângulos são grosseiros:**
+    - por quadro, cobrem em média 1.195 das 2.304 células de 64 px (52% da tela), e só 249 mudam de fato (11%);
+    - 3.366.112 células cobertas sem mudar, contra 885.853 que mudaram.
+  - **A tela quase nunca para por completo:**
+    - nenhum quadro veio sem retângulo, e só 2 segundos não tiveram captura;
+    - nos trechos "parados", algo pequeno ainda muda (cursor, relógio);
+    - nenhum par sem retângulo teve bytes diferentes.
+  - **Bytes BGRA antes de comprimir, por segundo, pelos retângulos:**
+    - menos de 1 MB/s em 222 s (24%);
+    - mediana de 518 MB/s;
+    - 1 GB/s ou mais em 331 s (36%);
+    - máximo de 2042 MB/s.
+    - Comparando por célula, isso cai umas 4,8 vezes: mediana perto de 108 MB/s.
+  - **Conclusões para a #19 e a #21:**
+    - **No parado e na digitação:** os pedaços sem perdas são pequenos.
+    - **Na rolagem e com vídeo:** só o automático (#21) dá conta. Um quadro de vídeo comprime pouco com LZ4, e 108 MB/s de imagem que não comprime passam dos ~820 Mbit/s do Wi-Fi calmo.
+    - **No "Sem perdas" puro da 0.9.0:** a rolagem e o vídeo vão ficar lentos, como previsto.
 
 ### 2026-11-30 · Rodada 1 da 0.7.0, com o painel de estatísticas (#11)
 
