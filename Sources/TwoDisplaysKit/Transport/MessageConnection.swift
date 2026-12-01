@@ -74,10 +74,14 @@ public final class MessageConnection: @unchecked Sendable {
     }
 
     /// Connects to an endpoint found by `ServiceBrowser` (never used inside the tests).
-    /// - Parameter route: `.cable` keeps the connection off the Wi-Fi (#25).
-    public static func connect(to endpoint: NWEndpoint, security: TransportSecurity = .plain, route: NetworkRoute = .any) throws -> MessageConnection {
+    /// - Parameters:
+    ///   - route: `.cable` keeps the connection off the Wi-Fi (#25).
+    ///   - interface: the interface to resolve and connect through (the cable it was found on).
+    public static func connect(to endpoint: NWEndpoint, security: TransportSecurity = .plain, route: NetworkRoute = .any, interface: NWInterface? = nil) throws -> MessageConnection {
         try TestEnvironment.refuseInTests("o Bonjour da rede da casa")
-        let connection = NWConnection(to: endpoint, using: TransportPolicy.parameters(loopbackOnly: false, security: security, route: route))
+        let parameters = TransportPolicy.parameters(loopbackOnly: false, security: security, route: route)
+        if let interface { parameters.requiredInterface = interface }
+        let connection = NWConnection(to: endpoint, using: parameters)
         return MessageConnection(connection: connection, label: "bonjour")
     }
 

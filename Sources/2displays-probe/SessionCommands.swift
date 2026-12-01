@@ -135,9 +135,10 @@ enum SessionCommands {
                     connection = try MessageConnection.connect(host: host, port: port, route: route)
                 } else {
                     Output.error("Procurando \(TransportPolicy.serviceType) (role=\(role)) no Bonjour…")
-                    let found = try await ServiceBrowser.find(role: role)
-                    Output.error("Encontrado: \(found.name) (\(route.label))")
-                    connection = try MessageConnection.connect(to: found.endpoint, route: route)
+                    let found = try await ServiceBrowser.find(role: role, route: route)
+                    let interface = route == .cable ? found.cableInterface : nil
+                    Output.error("Encontrado: \(found.name) (\(route.label)\(interface.map { ", \($0.name)" } ?? ""))")
+                    connection = try MessageConnection.connect(to: found.endpoint, route: route, interface: interface)
                 }
                 let capture = SyntheticCaptureSource(width: encoder.width, height: encoder.height, input: encoder.input, frames: frames, reportsDamage: lossless)
                 let sender = try VideoSessionSender(configuration: .init(encoder: encoder, mode: lossless ? .lossless : .video), connection: connection, hello: NetCommands.hello(.sender))

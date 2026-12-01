@@ -15,10 +15,28 @@ struct NetworkRouteTests {
         #expect(any.prohibitedInterfaceTypes?.isEmpty ?? true)
     }
 
-    @Test("With a cable, the cable first and then any route; without one, any route only")
+    @Test("With the iMac found through the cable, the cable first and then any route; otherwise any route only")
     func plan() {
-        #expect(RoutePlan.routes(cableInterfaces: []) == [.any])
-        #expect(RoutePlan.routes(cableInterfaces: ["en7"]) == [.cable, .any])
+        #expect(RoutePlan.routes(foundThroughCable: false) == [.any])
+        #expect(RoutePlan.routes(foundThroughCable: true) == [.cable, .any])
+    }
+
+    @Test("The Bonjour search through the cable leaves the Wi-Fi out, like the connection")
+    func searchParameters() {
+        #expect(ServiceBrowser.parameters(route: .cable).prohibitedInterfaceTypes?.contains(.wifi) == true)
+        #expect(ServiceBrowser.parameters(route: .any).prohibitedInterfaceTypes?.isEmpty ?? true)
+        #expect(ServiceBrowser.parameters(route: .any).includePeerToPeer == false)
+    }
+
+    @Test("Cables are read from the system's interfaces (Ethernet and bridges), not from the way to the internet")
+    func systemTypes() {
+        #expect(CablePresence.isWired(systemType: "Ethernet"))
+        #expect(CablePresence.isWired(systemType: "Bridge"))
+        #expect(!CablePresence.isWired(systemType: "IEEE80211"))
+        #expect(!CablePresence.isWired(systemType: "WWAN"))
+        // Read only, and never Wi-Fi or loopback, whatever is plugged in this Mac.
+        let active = CablePresence.active()
+        #expect(!active.contains("lo0"))
     }
 
     @Test("A failure through the cable falls back to the Wi-Fi; a refusal by the iMac does not")

@@ -178,10 +178,13 @@ enum NetCommands {
                     Output.error("Conectando a \(host):\(port)…")
                     connection = try MessageConnection.connect(host: host, port: port, security: security, route: route)
                 } else {
+                    let cables = CablePresence.active()
+                    Output.error("Cabos ativos neste Mac: \(cables.isEmpty ? "nenhum" : cables.joined(separator: ", "))")
                     Output.error("Procurando \(TransportPolicy.serviceType) no Bonjour…")
-                    let found = try await ServiceBrowser.find()
-                    Output.error("Encontrado: \(found.name) (\(route.label))")
-                    connection = try MessageConnection.connect(to: found.endpoint, security: security, route: route)
+                    let found = try await ServiceBrowser.find(route: route)
+                    let interface = route == .cable ? found.cableInterface : nil
+                    Output.error("Encontrado: \(found.name) (\(route.label)\(interface.map { ", \($0.name)" } ?? ""))")
+                    connection = try MessageConnection.connect(to: found.endpoint, security: security, route: route, interface: interface)
                 }
                 return .success(await probe.run(connection: connection, sender: sender) { Output.error($0) })
             } catch {
