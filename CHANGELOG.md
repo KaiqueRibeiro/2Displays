@@ -26,6 +26,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
   - `session-send --lossless` faz a sessão sem perdas entre os dois Macs, com quadros sintéticos e a conferência no fim;
   - o `session-listen` aplica os pedaços na GPU do iMac, fora da tela.
 - **`session-report`:** mostra o modo e as conferências pixel a pixel.
+- **Sempre pelo cabo quando ele estiver ligado** (#25): com um cabo de rede direto entre os dois Macs, a sessão vai por ele, mesmo com o Wi-Fi ligado para a internet.
+  - **Que cabos contam:** Ethernet, inclusive por adaptador USB-C, e a ponte Thunderbolt.
+  - **Se o iMac não responder pelo cabo** em 4 s, a conexão vai pelo Wi-Fi, e a janela avisa.
+  - **Uma recusa do iMac não volta pelo Wi-Fi:** ocupado ou outra versão continua sendo a resposta.
+  - **A janela do MacBook diz por onde conectou:** "pelo cabo (en7)" ou "pelo Wi-Fi (en0)".
+  - **Sonda:** `net-run` e `session-send` ganham `--via cabo`.
 
 ## [0.8.0] · Beta · 2026-11-30
 

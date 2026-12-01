@@ -54,6 +54,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/2Displays/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
   - **Com TLS:** `--tls` nos dois lados (chave pública de medição, nunca a do pareamento).
+  - **Só pelo cabo:** `--via cabo` no `net-run` e no `session-send` (#25). Sem ele, vai pelo que o sistema escolher; o relatório diz a interface.
   - **O Wi-Fi alterna entre trechos calmos e trechos com picos:** compare rodadas feitas uma logo depois da outra, e olhe os picos do ping de cada uma antes de atribuir a diferença a outra coisa.
 - **Medição do modo sem perdas:** `scripts/probe lossless-bench` no MacBook e `scripts/imac lossless-bench` no iMac (`--cell`, `--codec`, `--threads`).
 - **Medição de codec:**
