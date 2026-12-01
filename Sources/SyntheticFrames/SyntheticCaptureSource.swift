@@ -18,6 +18,9 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     /// while it scrolls (and for the first frame), nothing once it is still. The truth is known
     /// here, so the tests can check the audit against it.
     public let reportsDamage: Bool
+    /// With `reportsDamage`: every frame says nothing changed, even while it scrolls (a capture
+    /// that misses every change, for the tests of the sweep, #19).
+    public let silentDamage: Bool
 
     private let pool: CVPixelBufferPool
     private let referencePool: CVPixelBufferPool
@@ -27,13 +30,14 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     private var next = 0
     private var indexByTime: [UInt64: Int] = [:]
 
-    public init(width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1, reportsDamage: Bool = false) {
+    public init(width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1, reportsDamage: Bool = false, silentDamage: Bool = false) {
         source = SyntheticFrameSource(width: width, height: height, scrollFrames: frames / 2)
         self.input = input
         self.frames = frames
         self.frameRate = frameRate
         self.burst = max(1, burst)
-        self.reportsDamage = reportsDamage
+        self.reportsDamage = reportsDamage || silentDamage
+        self.silentDamage = silentDamage
         pool = PixelBuffers.makePool(width: width, height: height, format: input.pixelFormat)!
         referencePool = PixelBuffers.makePool(width: width, height: height)!
     }
@@ -90,7 +94,7 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
 
     /// The whole frame when it differs from the one before (the first frame, and while scrolling).
     func damage(_ index: Int) -> FrameDamage {
-        let moved = index == 0 || source.offset(for: index) != source.offset(for: index - 1)
+        let moved = !silentDamage && (index == 0 || source.offset(for: index) != source.offset(for: index - 1))
         return FrameDamage(rects: moved ? [CGRect(x: 0, y: 0, width: source.width, height: source.height)] : [], scaleFactor: 2)
     }
 }

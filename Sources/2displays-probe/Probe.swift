@@ -77,6 +77,7 @@ enum Probe {
         --seconds <N>         Duração (padrão: 20).
         --mbps <N>            Bitrate (padrão: 25).
         --size <LxA>          Tamanho do quadro, até 4096x2304 (padrão: 4096x2304).
+        --lossless            O modo sem perdas (#19): quadros BGRA e a conferência pixel a pixel no fim.
         --json                O resumo da sessão em JSON.
       session-report [arquivo]  Analisa o resumo de uma sessão do app: o total e cada segundo.
                               Sem arquivo: o mais recente de ~/Library/Caches/2Displays/sessoes.

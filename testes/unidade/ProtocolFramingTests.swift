@@ -34,6 +34,15 @@ struct ProtocolFramingTests {
         .senderStats(OverlaySamples.senderStats(megabits: 0, interface: nil)),
         .overlay(OverlayCommand(show: true)),
         .overlay(OverlayCommand(show: false)),
+        .tileUpdate(TileUpdate(sequence: 7, captureTime: 123, flags: .last, tiles: [
+            .init(rect: TileRect(x: 0, y: 0, width: 64, height: 64), encoding: .solid, bytes: Data([0x1E, 0x1E, 0x1E, 0xFF])),
+            .init(rect: TileRect(x: 64, y: 0, width: 1, height: 1), encoding: .raw, bytes: Data([1, 2, 3, 0xFF])),
+            .init(rect: TileRect(x: 128, y: 0, width: 64, height: 64), encoding: .lz4, bytes: Data([0x1F, 0x00, 0x01])),
+        ])),
+        .tileUpdate(TileUpdate(sequence: 8, captureTime: 124, flags: [], tiles: [.init(rect: TileRect(x: 0, y: 64, width: 64, height: 64), encoding: .lzfse, bytes: Data([9, 9]))])),
+        .verify(VerifyRequest(sequence: 8, cell: 64, hashes: [1, 2, .max])),
+        .verifyResult(VerifyResult(sequence: 8, cells: 3, mismatched: 1, firstMismatch: 2)),
+        .verifyResult(VerifyResult(sequence: 9, cells: 3, mismatched: 0, firstMismatch: -1)),
     ]
 
     @Test("Each message type survives the round trip", arguments: samples)
@@ -81,14 +90,9 @@ struct ProtocolFramingTests {
         #expect(try message.encoded().count == frameBytes)
     }
 
-    @Test("The Phase 2 type is known but not handled yet")
-    func reservedTypes() throws {
-        #expect(MessageType.allCases.filter(\.isReserved) == [.tileUpdate])
-        for type in MessageType.allCases where type.isReserved {
-            let frame = try Frame.decode(Frame(type: type, payload: Data([1, 2, 3])).encoded())
-            #expect(frame.type == type)
-            #expect(throws: ProtocolError.reservedType(type)) { try Message(frame: frame) }
-        }
+    @Test("Since the lossless mode (#19), no type is only reserved: every known type is handled")
+    func noReservedTypes() {
+        #expect(MessageType.allCases.filter(\.isReserved).isEmpty)
     }
 }
 

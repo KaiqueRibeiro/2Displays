@@ -162,9 +162,12 @@ final class ReceiverAppDelegate: NSObject, NSApplicationDelegate {
             scale: Double(screen?.backingScaleFactor ?? 1),
             video: offer.size
         )
-        root.showVideo(size: offer.size, frames: service.frames, receiver: receiver, warning: DisplayModeCheck.warning(verdict, video: offer.size))
+        root.showVideo(
+            size: offer.size, frames: service.frames, lossless: offer.sessionMode == .lossless ? service.lossless : nil,
+            receiver: receiver, warning: DisplayModeCheck.warning(verdict, video: offer.size)
+        )
         NSCursor.setHiddenUntilMouseMoves(true)
-        log.notice("Mostrando \(offer.width, privacy: .public)×\(offer.height, privacy: .public), 1:1 \(verdict == .oneToOne, privacy: .public)")
+        log.notice("Mostrando \(offer.width, privacy: .public)×\(offer.height, privacy: .public) (\(offer.sessionMode.rawValue, privacy: .public)), 1:1 \(verdict == .oneToOne, privacy: .public)")
     }
 
     private func sessionEnded(_ summary: VideoSessionReceiver.Summary) {
@@ -313,11 +316,16 @@ final class ReceiverRootView: NSView {
         waiting.set(detail: text)
     }
 
-    func showVideo(size: PixelSize, frames: LatestFrame<DecodedVideo>, receiver: VideoSessionReceiver, warning: String?) {
+    /// - Parameter lossless: the lossless session's pieces (#19); nil for video.
+    func showVideo(size: PixelSize, frames: LatestFrame<DecodedVideo>, lossless: LosslessInbox?, receiver: VideoSessionReceiver, warning: String?) {
         guard let video else { return }
         waiting.isHidden = true
         video.isHidden = false
-        video.start(size: size, frames: frames, receiver: receiver)
+        if let lossless {
+            video.startLossless(size: size, inbox: lossless, receiver: receiver)
+        } else {
+            video.start(size: size, frames: frames, receiver: receiver)
+        }
         self.receiver = receiver
         videoSize = size
         placeOverlay()

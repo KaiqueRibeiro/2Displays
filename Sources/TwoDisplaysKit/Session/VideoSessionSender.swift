@@ -6,6 +6,12 @@ import Foundation
 /// behind (`DropPolicy`). Encoded frames leave at once, in order. The receiver's key frame requests
 /// are honored on the next frame.
 ///
+/// In the lossless mode (#19) there is no encoder: each frame's changed pieces go as they are,
+/// compressed without loss (`LosslessEncoder`). No piece is ever dropped: when the network falls
+/// behind, the frames wait in a mailbox that keeps only the newest (with every frame's rects),
+/// and the next update brings the receiver straight to it. Once the screen is still, the whole
+/// screen is swept once and its hashes go to the receiver, which checks its own picture.
+///
 /// Pings run all along, for the clock offset (the receiver reports its times on its own clock)
 /// and to notice a dead link.
 public final class VideoSessionSender: @unchecked Sendable {
@@ -18,14 +24,32 @@ public final class VideoSessionSender: @unchecked Sendable {
         /// For the connection and the receiver's hello.
         public var connectTimeout: Double
         public var snapshotInterval: Double
+        public var mode: SessionMode
+        /// The lossless grid (#18: 64 px).
+        public var cell: Int
+        /// Lossless: no new update while more than this is unconfirmed (about 10 ms of a calm Wi-Fi).
+        public var losslessBudgetBytes: Int
+        /// Lossless: the screen counts as still after this long without a frame (s).
+        public var quietDelay: Double
+        /// Lossless: the check of the receiver's picture, after this long still (s).
+        public var verifyDelay: Double
 
-        public init(encoder: EncoderConfiguration = .phase1, drop: DropPolicy = DropPolicy(), pingInterval: Double = 0.1, responseTimeout: Double = 5, connectTimeout: Double = 10, snapshotInterval: Double = 1) {
+        public init(
+            encoder: EncoderConfiguration = .phase1, drop: DropPolicy = DropPolicy(), pingInterval: Double = 0.1, responseTimeout: Double = 5,
+            connectTimeout: Double = 10, snapshotInterval: Double = 1, mode: SessionMode = .video, cell: Int = 64,
+            losslessBudgetBytes: Int = 1 << 20, quietDelay: Double = 0.15, verifyDelay: Double = 1
+        ) {
             self.encoder = encoder
             self.drop = drop
             self.pingInterval = pingInterval
             self.responseTimeout = responseTimeout
             self.connectTimeout = connectTimeout
             self.snapshotInterval = snapshotInterval
+            self.mode = mode
+            self.cell = cell
+            self.losslessBudgetBytes = losslessBudgetBytes
+            self.quietDelay = quietDelay
+            self.verifyDelay = verifyDelay
         }
     }
 
@@ -44,11 +68,15 @@ public final class VideoSessionSender: @unchecked Sendable {
 
     public let configuration: Configuration
     public let offer: VideoOffer
-    public var encoderInfo: EncoderInfo { encoder.info }
+    public var encoderInfo: EncoderInfo? { encoder?.info }
 
     private let connection: MessageConnection
     private let hello: Hello
-    private let encoder: VideoEncoder
+    /// Video only.
+    private let encoder: VideoEncoder?
+    /// Lossless only; touched only on `losslessQueue`.
+    private let lossless: LosslessEncoder?
+    private let losslessQueue = DispatchQueue(label: "local.2displays.session.lossless", qos: .userInteractive)
     private let recorder: SessionRecorder
     private let timerQueue = DispatchQueue(label: "local.2displays.session.sender", qos: .userInteractive)
     private let log = Log.logger("session")
@@ -76,19 +104,43 @@ public final class VideoSessionSender: @unchecked Sendable {
     /// The rects of each frame and their check (#18). Only on the source's queue.
     private let auditor = DamageAuditor()
 
+    // Lossless (#19), under `lock`: the newest frame not sent yet and every frame's rects since.
+    private var mailboxFrame: CapturedFrame?
+    private var mailboxDamage: [FrameDamage?] = []
+    private var losslessScheduled = false
+    /// The newest frame, kept for the sweep once the screen is still.
+    private var lastFrame: CapturedFrame?
+    private var lastFrameAt: UInt64 = 0
+    private var sweptSinceLastFrame = false
+    private var waitingForBudget = false
+    private var lastSentSequence: UInt32?
+    private var lastVerifiedSequence: UInt32?
+
     /// - Parameter hello: the sender's hello; the offer is filled in from the configuration.
     public init(configuration: Configuration, connection: MessageConnection, hello: Hello) throws {
         self.configuration = configuration
         self.connection = connection
-        encoder = try VideoEncoder(configuration: configuration.encoder)
-        offer = VideoOffer(configuration.encoder)
+        var offer = VideoOffer(configuration.encoder)
+        switch configuration.mode {
+        case .video:
+            encoder = try VideoEncoder(configuration: configuration.encoder)
+            lossless = nil
+        case .lossless:
+            encoder = nil
+            lossless = LosslessEncoder(width: configuration.encoder.width, height: configuration.encoder.height, cell: configuration.cell)
+            offer.mode = .lossless
+            offer.cell = configuration.cell
+        }
+        self.offer = offer
         var hello = hello
         hello.video = offer
         self.hello = hello
-        recorder = SessionRecorder(summary: SessionSummary(
+        var summary = SessionSummary(
             version: TwoDisplays.version, startedAt: ISO8601DateFormatter().string(from: Date()),
-            offer: offer, encoder: configuration.encoder, encoderInfo: encoder.info, drop: configuration.drop, sender: hello
-        ))
+            offer: offer, encoder: configuration.encoder, encoderInfo: encoder?.info, drop: configuration.drop, sender: hello
+        )
+        summary.mode = configuration.mode
+        recorder = SessionRecorder(summary: summary)
     }
 
     /// Connects, exchanges hellos and, once the receiver accepted the offer, starts the source.
@@ -128,7 +180,11 @@ public final class VideoSessionSender: @unchecked Sendable {
         }
         recorder.set { $0.receiver = reply }
         guard reply.video == offer else {
-            let reason = reply.refusal ?? "o receptor não aceitou o vídeo proposto"
+            // A receiver from before 0.9.0 echoes the offer without the lossless fields.
+            let olderReceiver = reply.refusal == nil && offer.sessionMode == .lossless && offer.matchesIgnoringLossless(reply.video)
+            let reason = olderReceiver
+                ? "o receptor é de uma versão sem o modo sem perdas (\(reply.probeVersion)): instale a mesma versão nos dois Macs"
+                : reply.refusal ?? "o receptor não aceitou o vídeo proposto"
             end("recusado: \(reason)")
             throw SessionError.refused(reason)
         }
@@ -168,6 +224,7 @@ public final class VideoSessionSender: @unchecked Sendable {
     public var queuedBytes: Int { lock.withLock { unacknowledgedBytes } }
 
     private func handle(_ frame: CapturedFrame) {
+        if lossless != nil { return handleLossless(frame) }
         let plan = lock.withLock { () -> (Plan, Int) in
             let queued = unacknowledgedBytes
             guard state == .running else { return (.ignore, queued) }
@@ -199,7 +256,7 @@ public final class VideoSessionSender: @unchecked Sendable {
             recorder.captured()
             recorder.queued(queued)
             let captureTime = frame.captureTime
-            encoder.submit(PixelBufferBox(frame.buffer), sequence: sequence, forceKeyFrame: keyFrame) { [weak self] result in
+            encoder?.submit(PixelBufferBox(frame.buffer), sequence: sequence, forceKeyFrame: keyFrame) { [weak self] result in
                 self?.encoded(result, sequence: sequence, captureTime: captureTime)
             }
             // After the encoder has it: the occasional byte comparison never delays a frame.
@@ -209,6 +266,122 @@ public final class VideoSessionSender: @unchecked Sendable {
 
     private func observeDamage(_ frame: CapturedFrame) {
         if let damage = auditor.observe(frame) { recorder.damaged(damage) }
+    }
+
+    // MARK: - Lossless (#19)
+
+    /// On the source's queue: the frame goes to the mailbox, which keeps only the newest (and the
+    /// rects of every frame), and the lossless queue picks it up when it can.
+    private func handleLossless(_ frame: CapturedFrame) {
+        let outcome = lock.withLock { () -> (accepted: Bool, replaced: Bool)? in
+            guard state == .running else { return nil }
+            guard CVPixelBufferGetWidth(frame.buffer) == offer.width, CVPixelBufferGetHeight(frame.buffer) == offer.height,
+                  CVPixelBufferGetPixelFormatType(frame.buffer) == kCVPixelFormatType_32BGRA
+            else { return (false, false) }
+            let replaced = mailboxFrame != nil
+            mailboxFrame = frame
+            mailboxDamage.append(frame.damage)
+            lastFrame = frame
+            lastFrameAt = MonotonicClock.now()
+            sweptSinceLastFrame = false
+            return (true, replaced)
+        }
+        guard let outcome else { return }
+        guard outcome.accepted else {
+            let first = lock.withLock { () -> Bool in
+                defer { wrongSizeReported = true }
+                return !wrongSizeReported
+            }
+            if first {
+                recorder.encodeFailed("a captura entregou \(CVPixelBufferGetWidth(frame.buffer))×\(CVPixelBufferGetHeight(frame.buffer)) em outro formato; o sem perdas precisa de BGRA \(offer.width)×\(offer.height): quadros ignorados")
+            }
+            return
+        }
+        recorder.captured()
+        // The frame it replaced in the mailbox was never sent: counted as dropped for the network,
+        // but nothing is lost (its rects stay, and the next update brings the newest picture).
+        if outcome.replaced { recorder.dropped(.networkBacklog) }
+        observeDamage(frame)
+        scheduleLossless()
+    }
+
+    private func scheduleLossless() {
+        let schedule = lock.withLock { () -> Bool in
+            guard !losslessScheduled, state == .running else { return false }
+            losslessScheduled = true
+            return true
+        }
+        if schedule { losslessQueue.async { [weak self] in self?.runLossless() } }
+    }
+
+    /// On the lossless queue: the newest frame, if the network has room for it.
+    private func runLossless() {
+        guard let lossless else { return }
+        let taken = lock.withLock { () -> (frame: CapturedFrame?, damage: [FrameDamage?], fits: Bool) in
+            losslessScheduled = false
+            let fits = unacknowledgedBytes <= configuration.losslessBudgetBytes
+            waitingForBudget = !fits && (mailboxFrame != nil)
+            guard fits else { return (nil, [], false) }
+            defer {
+                mailboxFrame = nil
+                mailboxDamage = []
+            }
+            return (mailboxFrame, mailboxDamage, true)
+        }
+        guard taken.fits, let frame = taken.frame else { return }
+        for damage in taken.damage { lossless.note(damage) }
+        sendLossless(from: frame, sweep: true)
+    }
+
+    /// Compares, compresses and sends the pieces that bring the receiver to `frame`.
+    private func sendLossless(from frame: CapturedFrame, sweep: Bool) {
+        guard let lossless, isRunning else { return }
+        let (messages, _) = lossless.update(from: frame.buffer, sweep: sweep)
+        guard !messages.isEmpty else { return }
+        // From the capture to the pieces ready to go (the lossless "encoding").
+        let built = MonotonicClock.milliseconds(from: frame.captureTime, to: MonotonicClock.now())
+        for (index, tiles) in messages.enumerated() {
+            let update = lock.withLock { () -> TileUpdate? in
+                guard state == .running else { return nil }
+                let update = TileUpdate(sequence: nextSequence, captureTime: frame.captureTime, flags: index == messages.count - 1 ? .last : [], tiles: tiles)
+                nextSequence &+= 1
+                let bytes = update.payloadSize
+                unacknowledged.append((update.sequence, bytes))
+                unacknowledgedBytes += bytes
+                lastSentSequence = update.sequence
+                return update
+            }
+            guard let update else { return }
+            recorder.queued(queuedBytes)
+            connection.send(.tileUpdate(update))
+            recorder.sent(bytes: update.payloadSize, captureToEncoded: built, keyFrame: false)
+        }
+    }
+
+    /// On the lossless queue, every 50 ms: once the screen is still, sweep it all once; once it has
+    /// been still for a while and everything arrived, check the receiver's picture.
+    private func losslessTick() {
+        guard let lossless else { return }
+        let now = MonotonicClock.now()
+        let (frame, sweep, verify) = lock.withLock { () -> (CapturedFrame?, Bool, Bool) in
+            let still = lastFrame == nil ? 0 : MonotonicClock.milliseconds(from: lastFrameAt, to: now) / 1000
+            let sweep = lastFrame != nil && still >= configuration.quietDelay && !sweptSinceLastFrame && mailboxFrame == nil
+            if sweep { sweptSinceLastFrame = true }
+            let verify = still >= configuration.verifyDelay && unacknowledged.isEmpty && mailboxFrame == nil
+                && lastSentSequence != nil && lastSentSequence != lastVerifiedSequence
+            if verify { lastVerifiedSequence = lastSentSequence }
+            return (lastFrame, sweep, verify)
+        }
+        // A frame waiting for room in the network: try again.
+        if lock.withLock({ waitingForBudget }) { runLossless() }
+        if sweep, let frame {
+            lossless.markAllCandidates()
+            sendLossless(from: frame, sweep: false)
+        }
+        if verify, lossless.isComplete, let sequence = lock.withLock({ lastSentSequence }) {
+            connection.send(.verify(VerifyRequest(sequence: sequence, cell: lossless.grid.cell, hashes: lossless.hashes())))
+            recorder.verifySent()
+        }
     }
 
     private func encoded(_ result: Result<EncodedFrame, Error>, sequence: UInt32, captureTime: UInt64) {
@@ -268,15 +441,27 @@ public final class VideoSessionSender: @unchecked Sendable {
             recorder.received(report, clock: lock.withLock { clock.estimate })
         case .message(.frameAck(let ack), _):
             // Everything up to this frame arrived (one connection: in order).
-            lock.withLock {
+            let retry = lock.withLock { () -> Bool in
                 while let first = unacknowledged.first, first.sequence <= ack.sequence {
                     unacknowledged.removeFirst()
                     unacknowledgedBytes -= first.bytes
                 }
+                return waitingForBudget && unacknowledgedBytes <= configuration.losslessBudgetBytes
             }
+            // Lossless: a frame waited for room in the network.
+            if retry { scheduleLossless() }
         case .message(.keyframeRequest, _):
             lock.withLock { forceKeyFrame = true }
             recorder.keyframeRequested()
+            // Lossless: the receiver lost its picture; everything goes again.
+            if let lossless {
+                losslessQueue.async { [weak self] in
+                    lossless.invalidate()
+                    if let frame = self?.lock.withLock({ self?.lastFrame }) { self?.sendLossless(from: frame, sweep: false) }
+                }
+            }
+        case .message(.verifyResult(let result), _):
+            recorder.verified(result)
         case .message:
             break
         case .closed(let error):
@@ -301,14 +486,20 @@ public final class VideoSessionSender: @unchecked Sendable {
         let snapshot = DispatchSource.makeTimerSource(queue: timerQueue)
         snapshot.schedule(deadline: .now() + configuration.snapshotInterval, repeating: configuration.snapshotInterval)
         snapshot.setEventHandler { [weak self] in self?.snapshotTick() }
+        var all = [ping, snapshot]
+        if lossless != nil {
+            let quiet = DispatchSource.makeTimerSource(queue: losslessQueue)
+            quiet.schedule(deadline: .now() + 0.05, repeating: 0.05)
+            quiet.setEventHandler { [weak self] in self?.losslessTick() }
+            all.append(quiet)
+        }
         let keep = lock.withLock { () -> Bool in
             guard state == .running else { return false }
-            timers = [ping, snapshot]
+            timers = all
             return true
         }
         guard keep else { return }
-        ping.resume()
-        snapshot.resume()
+        all.forEach { $0.resume() }
     }
 
     private func pingTick() {
@@ -349,6 +540,9 @@ public final class VideoSessionSender: @unchecked Sendable {
                 timers = []
                 onSnapshot = nil
                 onEnd = nil
+                mailboxFrame = nil
+                mailboxDamage = []
+                lastFrame = nil
             }
             return (source, timers, onEnd, clock.estimate)
         }

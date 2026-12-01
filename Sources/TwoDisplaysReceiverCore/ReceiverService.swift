@@ -46,6 +46,8 @@ public final class ReceiverService: @unchecked Sendable {
 
     /// The decoded frames, newest only, for the display link.
     public let frames = LatestFrame<DecodedVideo>()
+    /// Lossless sessions (#19): every piece and check, in order, for the screen.
+    public let lossless = LosslessInbox()
     /// One session at a time.
     public let slot = SessionSlot()
     /// When a new pairing is taken.
@@ -174,6 +176,7 @@ public final class ReceiverService: @unchecked Sendable {
         let box = ReceiverBox()
         let callbacks = self.callbacks
         let frames = self.frames
+        let lossless = self.lossless
         let receiver = VideoSessionReceiver(
             connection: connection,
             options: options,
@@ -185,6 +188,11 @@ public final class ReceiverService: @unchecked Sendable {
                 Task { @MainActor in callbacks.started(offer, peer, receiver) }
             },
             onOverlay: { show in Task { @MainActor in callbacks.overlay(show) } },
+            onTiles: { tiles in
+                // The screen fell behind and the inbox gave up: the whole picture again.
+                if !lossless.put(.tiles(tiles)) { box.receiver?.requestRefresh() }
+            },
+            onVerify: { request, reply in lossless.put(.verify(request, reply: reply)) },
             onDecoded: { decoded in frames.put(decoded) }
         )
         box.receiver = receiver
@@ -200,6 +208,7 @@ public final class ReceiverService: @unchecked Sendable {
         guard summary.greeted else { return }
         // The last frame goes before the slot frees up, so the next session never loses its first.
         _ = frames.take()
+        _ = lossless.takeAll()
         slot.release()
         let callbacks = self.callbacks
         Task { @MainActor in callbacks.ended(summary) }

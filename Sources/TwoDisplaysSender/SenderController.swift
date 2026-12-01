@@ -52,6 +52,12 @@ final class SenderController {
     static let overlayDefaultsKey = "overlayOnIMac"
     private(set) var overlayOnIMac = UserDefaults.standard.bool(forKey: SenderController.overlayDefaultsKey)
 
+    /// "Só vídeo" or "Sem perdas" (#19), kept between launches; used at the next connection.
+    static let modeDefaultsKey = "sessionMode"
+    var mode: SessionMode = SessionMode(rawValue: UserDefaults.standard.string(forKey: SenderController.modeDefaultsKey) ?? "") ?? .video {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeDefaultsKey) }
+    }
+
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
         do {
@@ -213,7 +219,8 @@ final class SenderController {
 
         callbacks.status("Conectando a \(target.name)…")
         let encoder = EncoderConfiguration.phase1
-        let capture = ScreenCaptureSource(displayID: displayID, settings: CaptureSettings(for: encoder))
+        let mode = self.mode
+        let capture = ScreenCaptureSource(displayID: displayID, settings: CaptureSettings(for: encoder, mode: mode))
         capture.onStop = { [weak self] reason in
             Task { @MainActor in await self?.disconnect(reason: "a captura parou (\(reason))") }
         }
@@ -223,7 +230,7 @@ final class SenderController {
             try await ConnectRetry.run(attempts: attempts, delay: .seconds(1)) { number in
                 if number > 1 { callbacks.status("Conectando a \(target.name)… (tentativa \(number))") }
                 let connection = try MessageConnection.connect(to: target.endpoint, security: security)
-                let session = try VideoSessionSender(configuration: .init(encoder: encoder), connection: connection, hello: .app(.sender))
+                let session = try VideoSessionSender(configuration: .init(encoder: encoder, mode: mode), connection: connection, hello: .app(.sender))
                 self.session = session
                 let sessionID = ObjectIdentifier(session)
                 try await session.start(

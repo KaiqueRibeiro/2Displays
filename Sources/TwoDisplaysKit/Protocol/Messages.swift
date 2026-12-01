@@ -13,6 +13,9 @@ public enum Message: Equatable, Sendable {
     case pairing(PairingMessage)
     case senderStats(SenderStats)
     case overlay(OverlayCommand)
+    case tileUpdate(TileUpdate)
+    case verify(VerifyRequest)
+    case verifyResult(VerifyResult)
 
     public var type: MessageType {
         switch self {
@@ -27,6 +30,9 @@ public enum Message: Equatable, Sendable {
         case .pairing: .pairing
         case .senderStats: .senderStats
         case .overlay: .overlay
+        case .tileUpdate: .tileUpdate
+        case .verify: .verify
+        case .verifyResult: .verifyResult
         }
     }
 
@@ -44,6 +50,9 @@ public enum Message: Equatable, Sendable {
         case .pairing(let message): payload = try Self.jsonEncoder.encode(message)
         case .senderStats(let stats): payload = try Self.jsonEncoder.encode(stats)
         case .overlay(let command): payload = try Self.jsonEncoder.encode(command)
+        case .tileUpdate(let update): payload = update.encoded()
+        case .verify(let request): payload = request.encoded()
+        case .verifyResult(let result): payload = result.encoded()
         }
         guard payload.count <= type.maximumPayload else {
             throw ProtocolError.tooLarge(type: type.rawValue, length: UInt32(clamping: payload.count), limit: type.maximumPayload)
@@ -75,7 +84,9 @@ public enum Message: Equatable, Sendable {
             self = .senderStats(stats)
         case .overlay:
             self = .overlay(try Self.decodeJSON(OverlayCommand.self, frame))
-        case .tileUpdate: throw ProtocolError.reservedType(frame.type)
+        case .tileUpdate: self = .tileUpdate(try TileUpdate(payload: frame.payload))
+        case .verify: self = .verify(try VerifyRequest(payload: frame.payload))
+        case .verifyResult: self = .verifyResult(try VerifyResult(payload: frame.payload))
         }
     }
 

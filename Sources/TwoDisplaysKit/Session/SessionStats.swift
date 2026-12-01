@@ -118,6 +118,23 @@ public struct SessionSummary: Codable, Equatable, Sendable {
     /// Every interval of the session, in order (one per second in the app). nil in the summaries
     /// written before the per-second log.
     public var intervals: [SessionSnapshot]?
+    /// nil in the summaries written before 0.9.0 (all video).
+    public var mode: SessionMode?
+    /// Lossless: the checks of the receiver's picture once the screen was still (#19).
+    public var verify: VerifyTally?
+}
+
+/// The pixel-for-pixel checks of a lossless session (#19).
+public struct VerifyTally: Codable, Equatable, Sendable {
+    public var sent = 0
+    public var answered = 0
+    /// Answers with every cell equal.
+    public var exact = 0
+    /// Cells that differed, over every answer.
+    public var mismatchedCells = 0
+    public var cellsChecked = 0
+
+    public init() {}
 }
 
 /// Collects a session's numbers from the capture, the encoder and the receiver's reports.
@@ -212,6 +229,25 @@ final class SessionRecorder: @unchecked Sendable {
 
     func keyframeRequested() {
         lock.withLock { summary.keyframeRequests += 1 }
+    }
+
+    func verifySent() {
+        lock.withLock {
+            var tally = summary.verify ?? VerifyTally()
+            tally.sent += 1
+            summary.verify = tally
+        }
+    }
+
+    func verified(_ result: VerifyResult) {
+        lock.withLock {
+            var tally = summary.verify ?? VerifyTally()
+            tally.answered += 1
+            if result.isExact { tally.exact += 1 }
+            tally.mismatchedCells += result.mismatched
+            tally.cellsChecked += result.cells
+            summary.verify = tally
+        }
     }
 
     /// One report of the receiver. `clock` turns its times into the sender's clock.

@@ -16,6 +16,9 @@ final class VideoView: NSView {
     private let renderer: MetalRenderer
     private var link: CADisplayLink?
     private var frames: LatestFrame<DecodedVideo>?
+    /// Lossless sessions (#19): the picture kept on the GPU, and its pieces in order.
+    private var canvas: LosslessCanvas?
+    private var inbox: LosslessInbox?
     private weak var receiver: VideoSessionReceiver?
     private var failures = 0
     private let log = Log.logger("video")
@@ -62,14 +65,36 @@ final class VideoView: NSView {
         self.link = link
     }
 
+    /// Starts showing a lossless session of `size` pixels (#19): its pieces come in order through `inbox`.
+    func startLossless(size: PixelSize, inbox: LosslessInbox, receiver: VideoSessionReceiver) {
+        stop()
+        do {
+            canvas = try LosslessCanvas(renderer: renderer, size: size)
+        } catch {
+            log.error("Lossless picture not created: \(String(describing: error), privacy: .public)")
+            return
+        }
+        metalLayer.contentsScale = window?.backingScaleFactor ?? 2
+        metalLayer.drawableSize = CGSize(width: size.width, height: size.height)
+        self.inbox = inbox
+        self.receiver = receiver
+        failures = 0
+        let link = displayLink(target: self, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
     func stop() {
         link?.invalidate()
         link = nil
         frames = nil
+        canvas = nil
+        inbox = nil
         receiver = nil
     }
 
     @objc private func step(_ link: CADisplayLink) {
+        if let canvas, let inbox { return stepLossless(canvas, inbox) }
         guard let video = frames?.take() else { return }
         let receiver = self.receiver
         let sequence = video.sequence
@@ -80,6 +105,29 @@ final class VideoView: NSView {
         } catch {
             failures += 1
             if failures <= 3 { log.error("Frame not drawn: \(String(describing: error), privacy: .public)") }
+        }
+    }
+
+    /// Every piece that came since the last vsync goes into the picture, in order; checks are
+    /// answered after the pieces before them; then the picture is shown if a whole new one is in.
+    private func stepLossless(_ canvas: LosslessCanvas, _ inbox: LosslessInbox) {
+        let receiver = self.receiver
+        do {
+            for item in inbox.takeAll() {
+                switch item {
+                case .tiles(let tiles): try canvas.apply(tiles)
+                case .verify(let request, let reply): try canvas.verify(request, reply: reply)
+                }
+            }
+            try canvas.present(on: metalLayer) { time, sequences in
+                guard let time else { return }
+                for sequence in sequences { receiver?.markDisplayed(sequence: sequence, at: time) }
+            }
+        } catch {
+            failures += 1
+            if failures <= 3 { log.error("Lossless picture not drawn: \(String(describing: error), privacy: .public)") }
+            // The picture may have missed a piece: ask for all of it again.
+            receiver?.requestRefresh()
         }
     }
 }
