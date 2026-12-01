@@ -28,7 +28,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
 - **`session-report`:** mostra o modo e as conferências pixel a pixel.
 - **Sempre pelo cabo quando ele estiver ligado** (#25): com um cabo de rede direto entre os dois Macs, a sessão vai por ele, mesmo com o Wi-Fi ligado para a internet.
   - **Que cabos contam:** Ethernet, inclusive por adaptador USB-C, e a ponte Thunderbolt.
-  - **Se o iMac não responder pelo cabo** em 4 s, a conexão vai pelo Wi-Fi, e a janela avisa.
+  - **Como acha o iMac:** procura pelo próprio cabo e conecta preso a ele.
+  - **Se o iMac não aparecer ou não responder pelo cabo**, a conexão vai pelo Wi-Fi, e a janela avisa.
   - **Uma recusa do iMac não volta pelo Wi-Fi:** ocupado ou outra versão continua sendo a resposta.
   - **A janela do MacBook diz por onde conectou:** "pelo cabo (en7)" ou "pelo Wi-Fi (en0)".
   - **Sonda:** `net-run` e `session-send` ganham `--via cabo`.

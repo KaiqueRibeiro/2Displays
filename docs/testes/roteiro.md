@@ -2,7 +2,16 @@
 
 Só o que está em aberto e só o que a automação não confere: a tela do iMac, os Ajustes do Sistema, o uso no dia a dia. O resultado do `scripts/verificar` vai no PR.
 
-## 0.9.0 · Beta · Modo sem perdas (#19) e sempre pelo cabo (#25) · nos dois Macs · rodada 1
+## 0.9.0 · Beta · Modo sem perdas (#19) e sempre pelo cabo (#25) · nos dois Macs · rodada 2
+
+### O que mudou desde a rodada 1
+- **Na rodada 1, o app conectou pelo Wi-Fi mesmo com o cabo ligado.** Ele não via o cabo, porque procurava pelo caminho da internet, e o cabo direto não tem roteador.
+- **Agora**, com o cabo ligado, a janela mostra "Procurando … pelo cabo (en7)…" e depois "Conectado a … pelo cabo (en7)".
+- **Conferido por mim no seu cabo, com a sonda:**
+  - a sessão foi pelo en7;
+  - 928 Mbit/s;
+  - ping de 0,8 ms;
+  - a conferência pixel a pixel deu exata.
 
 ### O que é novo
 - **"Modo: Só vídeo / Sem perdas"** na janela do 2Displays no MacBook.

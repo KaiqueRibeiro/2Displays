@@ -71,7 +71,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-12-01 | No iMac, os pedaços vão para uma fila ordenada (`LosslessInbox`), e não para o "mais novo" do vídeo. A cada vsync, todos são aplicados na textura persistente, em ordem, numa fila só do Metal, e a textura aparece quando uma captura inteira chegou. Com mais de 256 MB parados na fila, ela é esvaziada e o iMac pede a tela inteira de novo | Cada pedaço se apoia nos anteriores. O limite protege a memória se a tela parar de esvaziar a fila (o app escondido, por exemplo). |
 | 2026-12-01 | A conferência pixel a pixel usa um hash por célula (FNV-1a de 8 em 8 bytes), feito pelo MacBook sobre a sua cópia e pelo iMac sobre a textura lida de volta, 1 s depois que a tela parou e tudo foi confirmado | O critério da Fase 2 conferido na tela real (Polaris com OCLP), e não só nos testes. O hash só serve para achar diferença: não protege nada. |
 | 2026-12-01 | Um app de outra versão se recusa com uma mensagem clara ("instale a mesma versão nos dois Macs"), sem mudar a versão do protocolo | Um receptor anterior à 0.9.0 devolve o combinado sem os campos novos; o emissor reconhece isso. Os arquivos `.tlxv` antigos continuam legíveis. |
-| 2026-12-01 | Com um cabo ligado (Ethernet, adaptador USB-C ou ponte Thunderbolt), o MacBook tenta primeiro só pelo cabo, com o Wi-Fi e o celular proibidos e 4 s de prazo; se o iMac não responder por ele, vai por qualquer caminho e avisa na janela. Uma recusa do iMac não é tentada de novo pelo Wi-Fi (#25) | Pedido do dono, que passou a testar com o cabo direto entre os dois Macs e o Wi-Fi ligado nos dois para a internet. Por padrão, o macOS usaria o primeiro caminho que respondesse ao Bonjour, que podia ser o Wi-Fi. Nada depende do cabo: sem ele, tudo é como antes. Mudar de caminho no meio da sessão fica para a Fase 3. |
+| 2026-12-01 | Com um cabo ativo (Ethernet, adaptador USB-C ou ponte Thunderbolt, lido das interfaces do sistema), o MacBook procura o iMac pelo Bonjour só pelo cabo, por até 2 s, e conecta presa à interface em que o achou, com o Wi-Fi e o celular proibidos e 4 s de prazo. Se o iMac não aparecer ou não responder pelo cabo, vai por qualquer caminho e avisa na janela. Uma recusa do iMac não é tentada de novo pelo Wi-Fi (#25) | Pedido do dono, que passou a testar com o cabo direto entre os dois Macs e o Wi-Fi ligado nos dois para a internet. Na primeira versão, o app foi pelo Wi-Fi, por dois motivos achados no cabo de verdade: (1) o caminho padrão do sistema é o da internet, e um cabo sem roteador (só 169.254) nunca aparece nele; (2) o endereço que o Bonjour entrega vem preso à interface em que achou o serviço, e com o Wi-Fi proibido a conexão nunca abria. Nada depende do cabo: sem ele, tudo é como antes. Mudar de caminho no meio da sessão fica para a Fase 3. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -95,6 +95,22 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - **Com o iMac no cabo (2026-11-30, #18):** o Wi-Fi do MacBook alterna entre trechos calmos (ping p50 2,6 ms, sem picos, ~820 Mbit/s) e trechos com picos (p95 218 ms, ~176 Mbit/s), com o `awdl0` ativo nos dois.
 
 ## Números medidos
+
+### 2026-12-01 · Cabo de rede direto entre os dois Macs (#25, #6)
+
+- **Montagem:**
+  - MacBook com adaptador USB-C → Gigabit Ethernet (`en7`) e iMac com a Ethernet própria (`en0`), ligados direto, sem roteador;
+  - os dois a 1000baseT, cada um com o seu endereço autoatribuído (169.254.x.x);
+  - o Wi-Fi continua ligado nos dois para a internet, e o `awdl0` continua ativo.
+- **`net-run --via cabo`:**
+  - ping p50 0,8 ms, p95 1,0–1,1 ms, máximo de 1,4 a 17 ms, sem nenhum pico acima de 20 ms;
+  - vazão de 941 Mbit/s pelo IP e de 928 Mbit/s pelo Bonjour preso ao cabo, o limite do gigabit.
+- **`session-send --via cabo --lossless`** (4096×2304, emissor em debug):
+  - ~17 atualizações da tela inteira por segundo, contra ~4 pelo Wi-Fi com o mesmo build;
+  - captura até a tela: p50 94 ms, p95 108 ms;
+  - conferência pixel a pixel exata.
+  - **Por que mais rápido:** com o cabo respondendo em menos de 1 ms, o orçamento de 1 MB sem confirmação se esvazia na hora.
+- **Conclusão:** pelo cabo, os picos do Wi-Fi somem do caminho do vídeo, e sobra banda para o modo sem perdas.
 
 ### 2026-12-01 · Modo sem perdas entre os dois Macs, quadros sintéticos (#19)
 
