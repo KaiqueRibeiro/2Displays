@@ -48,6 +48,8 @@ public final class LoopbackPair: @unchecked Sendable {
         admit: @escaping @Sendable (Hello) -> String? = { _ in nil },
         onAccept: @escaping @Sendable (VideoSessionReceiver) -> Void = { _ in },
         onOverlay: @escaping @Sendable (Bool) -> Void = { _ in },
+        onTiles: @escaping @Sendable (DecodedTiles) -> Void = { _ in },
+        onVerify: @escaping @Sendable (VerifyRequest, @escaping @Sendable (VerifyResult) -> Void) -> Void = { _, _ in },
         onDecoded: @escaping @Sendable (DecodedVideo, VideoSessionReceiver) -> Void = { _, _ in },
         onEnd: @escaping @Sendable (VideoSessionReceiver.Summary) -> Void = { _ in }
     ) async throws -> LoopbackPair {
@@ -58,6 +60,8 @@ public final class LoopbackPair: @unchecked Sendable {
                 hello: { Hello(role: .listener, probeVersion: "teste", osVersion: "macOS fictício", architecture: "x86_64", system: nil) },
                 admit: admit,
                 onOverlay: onOverlay,
+                onTiles: onTiles,
+                onVerify: onVerify,
                 onDecoded: { decoded in
                     if let receiver = box.receiver { onDecoded(decoded, receiver) }
                 }

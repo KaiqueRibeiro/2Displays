@@ -38,6 +38,9 @@ struct OverlaySecurityTests {
             ("fila negativa", try encoded { $0.snapshot.queuedBytes = -1 }),
             ("bitrate negativo", try encoded { $0.snapshot.megabits = -1 }),
             ("atraso absurdo", try encoded { $0.snapshot.captureToDisplayedP95 = 2e9 }),
+            ("atraso negativo absurdo", try encoded { $0.snapshot.captureToEncodedP50 = -2e9 }),
+            ("atraso que não cabe num Double", Data(valid.replacingOccurrences(of: #""captureToEncodedP50":14"#, with: #""captureToEncodedP50":-1e400"#).utf8)),
+            ("incerteza do relógio negativa", try encoded { $0.snapshot.clockUncertainty = -1 }),
             ("interface longa", try encoded { $0.interface = String(repeating: "x", count: SenderStats.maxInterfaceLength + 1) }),
             ("número que não cabe num Double", Data(valid.replacingOccurrences(of: "12.5", with: "1e400").utf8)),
             ("mudanças da tela negativas", try encoded { var damage = DamageInterval(); damage.missedAsPixels = -1; $0.snapshot.damage = damage }),
@@ -129,6 +132,23 @@ struct OverlaySecurityTests {
         let deadline = Date().addingTimeInterval(5)
         while ended.summary == nil && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(ended.summary?.error != nil, "o receptor não registrou a violação")
+    }
+
+    @Test("A delay a little below zero inside the session is taken, and the session goes on (#19)")
+    func negativeDelayKeepsTheSession() async throws {
+        let seen = Seen()
+        let pair = try await LoopbackPair.videoReceiver(options: .init(maximum: .iMacRetina4K, reportInterval: 0.2), onAccept: { seen.keep($0) })
+        defer { pair.stop() }
+        let sender = try VideoSessionSecurityTests.FakeSender(pair)
+        sender.hello(VideoSessionSecurityTests.offer)
+        #expect(await sender.waitForReply()?.video == VideoSessionSecurityTests.offer)
+        // Fictitious, the size of the two lossless sessions that dropped.
+        for (second, encode) in [(1.0, -8.3), (2.0, -10.3)] {
+            sender.connection.send(.senderStats(SenderStats(snapshot: OverlaySamples.snapshot(second: second, encode: encode), interface: "cabo (en7)")))
+        }
+        try await roundTrip(sender)
+        let kept = try #require(seen.receiver).overlayStats().sender
+        #expect(kept.map(\.snapshot.captureToEncodedP50) == [-8.3, -10.3])
     }
 
     /// A ping and its pong: everything sent before it was handled.

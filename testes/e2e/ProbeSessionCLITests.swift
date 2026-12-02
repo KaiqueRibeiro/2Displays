@@ -14,6 +14,30 @@ struct ProbeSessionCLITests {
         )
     }
 
+    @Test("session-send --lossless: the receiver's GPU picture checked pixel for pixel at the end (#19)")
+    func lossless() throws {
+        let listener = try BackgroundProcess(probe(), ["session-listen", "--no-bonjour", "--port", "0", "--once", "--seconds", "60"])
+        defer { listener.terminate() }
+        let port = try #require(listener.waitForLine { line -> UInt16? in
+            guard let range = line.range(of: "Escutando na porta ") else { return nil }
+            return UInt16(line[range.upperBound...].prefix { $0.isNumber })
+        }, "session-listen não disse a porta: \(listener.standardError)")
+
+        let run = try ProcessRunner.run(probe(), ["session-send", "--host", "127.0.0.1", "--port", String(port), "--size", "1280x720", "--seconds", "1", "--lossless", "--json"], timeout: 60)
+        #expect(run.exitCode == 0, "stderr: \(run.standardError)")
+        let summary = try JSONDecoder().decode(SessionSummary.self, from: Data(run.standardOutput.utf8))
+        #expect(summary.mode == .lossless)
+        #expect(summary.receiver?.video?.mode == .lossless)
+        #expect(summary.encoder.input == .bgra)
+        #expect(summary.framesDecoded == summary.framesSent)
+        #expect((summary.verify?.exact ?? 0) >= 1)
+        #expect(summary.verify?.mismatchedCells == 0)
+
+        let listened = listener.waitForExit(timeout: 15)
+        #expect(listened.exitCode == 0, "stderr: \(listened.standardError)")
+        #expect(listened.standardOutput.contains("Conferência da tela parada"))
+    }
+
     @Test("session-send and session-listen run the apps' session on loopback")
     func sendAndListen() throws {
         let listener = try BackgroundProcess(probe(), ["session-listen", "--no-bonjour", "--port", "0", "--once", "--seconds", "60"])
@@ -88,6 +112,7 @@ struct ProbeSessionCLITests {
         ["session-send", "--host", "127.0.0.1", "--size", "8192x4608"],
         ["session-send", "--host", "127.0.0.1", "--port", "0"],
         ["session-send", "--desconhecida"],
+        ["session-send", "--host", "127.0.0.1", "--via", "ar"],
         ["session-report", "a.json", "b.json"],
         ["session-report", "--desconhecida"],
     ])

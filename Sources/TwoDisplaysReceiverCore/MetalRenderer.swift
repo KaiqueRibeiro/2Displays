@@ -36,8 +36,12 @@ public final class MetalRenderer: @unchecked Sendable {
     public static let outputFormat = MTLPixelFormat.bgra8Unorm
 
     public let device: MTLDevice
-    private let queue: MTLCommandQueue
+    /// One queue for everything: the GPU runs the command buffers in the order they are committed
+    /// (the lossless pieces before the picture that shows them, #19).
+    let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    /// The lossless picture to the drawable, pixel for pixel (#19).
+    let copyPipeline: MTLRenderPipelineState
     private let cache: CVMetalTextureCache
     private let uniforms: [SIMD4<Float>]
     private let outputLock = NSLock()
@@ -60,8 +64,14 @@ public final class MetalRenderer: @unchecked Sendable {
         descriptor.vertexFunction = library.makeFunction(name: "twodisplays_vertex")
         descriptor.fragmentFunction = library.makeFunction(name: "twodisplays_nv12")
         descriptor.colorAttachments[0].pixelFormat = Self.outputFormat
+        let copy = MTLRenderPipelineDescriptor()
+        copy.label = "2Displays cópia"
+        copy.vertexFunction = library.makeFunction(name: "twodisplays_vertex")
+        copy.fragmentFunction = library.makeFunction(name: "twodisplays_copy")
+        copy.colorAttachments[0].pixelFormat = Self.outputFormat
         do {
             pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+            copyPipeline = try device.makeRenderPipelineState(descriptor: copy)
         } catch {
             throw RendererError.shader(String(describing: error))
         }
@@ -193,6 +203,14 @@ public final class MetalRenderer: @unchecked Sendable {
         float3 ycbcr = float3(luma.read(pixel).r, chroma.sample(bilinear, in.uv).rg) - conversion.offset.xyz;
         float3 rgb = float3(dot(conversion.red.xyz, ycbcr), dot(conversion.green.xyz, ycbcr), dot(conversion.blue.xyz, ycbcr));
         return float4(saturate(rgb), 1.0);
+    }
+
+    // The lossless picture (#19): each pixel read where it is, no filter, so the bytes reach the
+    // drawable as they came (8 bits in and out of the same format are exact).
+    fragment float4 twodisplays_copy(VertexOut in [[stage_in]],
+                                     texture2d<float, access::read> picture [[texture(0)]]) {
+        uint2 last = uint2(picture.get_width() - 1, picture.get_height() - 1);
+        return picture.read(min(uint2(in.position.xy), last));
     }
     """
 }

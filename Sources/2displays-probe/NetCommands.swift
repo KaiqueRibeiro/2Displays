@@ -102,7 +102,16 @@ enum NetCommands {
     // MARK: - net-run
 
     static let runFlags: Set<String> = ["--json", "--tls"]
-    static let runValues: Set<String> = ["--host", "--port", "--ping-seconds", "--throughput-seconds", "--video-seconds", "--video-mbps"]
+    static let runValues: Set<String> = ["--host", "--port", "--ping-seconds", "--throughput-seconds", "--video-seconds", "--video-mbps", "--via"]
+
+    /// `--via cabo`: only through a cable (#25); `--via qualquer` (the default): whatever the system picks.
+    static func parseRoute(_ options: Options) -> NetworkRoute? {
+        switch options.value("--via") {
+        case nil, "qualquer": .any
+        case "cabo": .cable
+        default: nil
+        }
+    }
 
     static func run(_ options: Options) -> Int32 {
         let unknown = options.unknown(allowedFlags: runFlags, allowedValues: runValues)
@@ -140,6 +149,10 @@ enum NetCommands {
             return ExitCode.usage
         }
         let host = options.value("--host")
+        guard let route = parseRoute(options) else {
+            Output.usageError("--via precisa ser cabo ou qualquer")
+            return ExitCode.usage
+        }
 
         // Refusals come before any network activity.
         do {
@@ -163,12 +176,15 @@ enum NetCommands {
                 let connection: MessageConnection
                 if let host {
                     Output.error("Conectando a \(host):\(port)…")
-                    connection = try MessageConnection.connect(host: host, port: port, security: security)
+                    connection = try MessageConnection.connect(host: host, port: port, security: security, route: route)
                 } else {
+                    let cables = CablePresence.active()
+                    Output.error("Cabos ativos neste Mac: \(cables.isEmpty ? "nenhum" : cables.joined(separator: ", "))")
                     Output.error("Procurando \(TransportPolicy.serviceType) no Bonjour…")
-                    let found = try await ServiceBrowser.find()
-                    Output.error("Encontrado: \(found.name)")
-                    connection = try MessageConnection.connect(to: found.endpoint, security: security)
+                    let found = try await ServiceBrowser.find(route: route)
+                    let interface = route == .cable ? found.cableInterface : nil
+                    Output.error("Encontrado: \(found.name) (\(route.label)\(interface.map { ", \($0.name)" } ?? ""))")
+                    connection = try MessageConnection.connect(to: found.endpoint, security: security, route: route, interface: interface)
                 }
                 return .success(await probe.run(connection: connection, sender: sender) { Output.error($0) })
             } catch {

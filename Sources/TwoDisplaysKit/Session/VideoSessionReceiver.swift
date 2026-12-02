@@ -64,6 +64,9 @@ public final class VideoSessionReceiver: @unchecked Sendable {
     private let admit: @Sendable (Hello) -> String?
     private let onStart: @Sendable (VideoOffer, Hello) -> Void
     private let onDecoded: @Sendable (DecodedVideo) -> Void
+    private let onTiles: @Sendable (DecodedTiles) -> Void
+    private let onVerify: @Sendable (VerifyRequest, @escaping @Sendable (VerifyResult) -> Void) -> Void
+    private let losslessDecoder = LosslessDecoder()
     private let decodeQueue = DispatchQueue(label: "local.2displays.session.decode", qos: .userInteractive)
     private let log = Log.logger("session")
 
@@ -101,7 +104,11 @@ public final class VideoSessionReceiver: @unchecked Sendable {
     ///   - admit: nil to accept the sender, or why not (another session is on, for example).
     ///   - onStart: the session was accepted (on the connection's queue).
     ///   - onOverlay: the sender asked to show (true) or hide the overlay.
-    ///   - onDecoded: each decoded frame (on the decode queue).
+    ///   - onTiles: each lossless message, decompressed, in order (on the decode queue, #19). Each
+    ///     must be applied: the next ones build on it.
+    ///   - onVerify: the sender's check of a still screen, after every message before it was
+    ///     handed to `onTiles`; answer with the screen's hashes compared (any queue).
+    ///   - onDecoded: each decoded video frame (on the decode queue).
     public init(
         connection: MessageConnection,
         options: Options = Options(),
@@ -109,6 +116,8 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         admit: @escaping @Sendable (Hello) -> String? = { _ in nil },
         onStart: @escaping @Sendable (VideoOffer, Hello) -> Void = { _, _ in },
         onOverlay: @escaping @Sendable (Bool) -> Void = { _ in },
+        onTiles: @escaping @Sendable (DecodedTiles) -> Void = { _ in },
+        onVerify: @escaping @Sendable (VerifyRequest, @escaping @Sendable (VerifyResult) -> Void) -> Void = { _, _ in },
         onDecoded: @escaping @Sendable (DecodedVideo) -> Void
     ) {
         self.connection = connection
@@ -117,6 +126,8 @@ public final class VideoSessionReceiver: @unchecked Sendable {
         self.admit = admit
         self.onStart = onStart
         self.onOverlay = onOverlay
+        self.onTiles = onTiles
+        self.onVerify = onVerify
         self.onDecoded = onDecoded
     }
 
@@ -156,6 +167,27 @@ public final class VideoSessionReceiver: @unchecked Sendable {
                 connection.send(.frameAck(FrameAck(sequence: frame.sequence, arrivedAt: arrivedAt)))
                 received.add()
                 decodeQueue.async { self.process(frame, arrivedAt: arrivedAt, offer: offer) }
+            case .message(.tileUpdate(let update), let arrivedAt):
+                guard let offer else { return violate(.unexpected("pedaços antes da apresentação")) }
+                do {
+                    try offer.check(update)
+                } catch let error as SessionError {
+                    return violate(error)
+                } catch {
+                    return violate(.outsideOffer(String(describing: error)))
+                }
+                connection.send(.frameAck(FrameAck(sequence: update.sequence, arrivedAt: arrivedAt)))
+                received.add()
+                decodeQueue.async { self.process(update, arrivedAt: arrivedAt) }
+            case .message(.verify(let request), _):
+                guard let offer, let grid = offer.grid, request.cell == grid.cell else {
+                    return violate(.unexpected("conferência fora de uma sessão sem perdas"))
+                }
+                // After the pieces before it were handed over.
+                decodeQueue.async {
+                    let connection = self.connection
+                    self.onVerify(request) { result in connection.send(.verifyResult(result)) }
+                }
             case .message(.senderStats(let stats), _):
                 // Only within a session; the last five seconds.
                 guard offer != nil else { return }
@@ -195,6 +227,11 @@ public final class VideoSessionReceiver: @unchecked Sendable {
 
     public func cancel() {
         connection.cancel()
+    }
+
+    /// Lossless: asks the sender for the whole picture again (the screen lost pieces, #19).
+    public func requestRefresh() {
+        decodeQueue.async { self.requestKeyFrame(after: 0) }
     }
 
     // MARK: - On the connection's queue
@@ -294,6 +331,30 @@ public final class VideoSessionReceiver: @unchecked Sendable {
             }
         }
         keep(arrival)
+    }
+
+    /// A lossless message: every one is decompressed and handed over, in order (#19). One that
+    /// does not come back to its size closes the session: the picture would be wrong from then on.
+    private func process(_ update: TileUpdate, arrivedAt: UInt64) {
+        intervalMessages += 1
+        intervalBytes += update.payloadSize
+        var arrival = ReceiverReport.Arrival(sequence: update.sequence, sentAt: update.captureTime, arrivedAt: arrivedAt)
+        let tiles: DecodedTiles
+        do {
+            tiles = try losslessDecoder.decode(update)
+        } catch {
+            lock.withLock { if summary.error == nil { summary.error = "pedaço sem perdas inválido: \(error)" } }
+            log.error("Session closed: lossless piece \(String(describing: error), privacy: .public)")
+            connection.cancel()
+            return
+        }
+        arrival.decodedAt = tiles.decodedAt
+        intervalDecodeTimes.append(tiles.decodeMilliseconds)
+        decoded.add(tiles.decodeMilliseconds)
+        intervalDecoded += 1
+        lock.withLock { summary.framesDecoded += 1 }
+        keep(arrival)
+        onTiles(tiles)
     }
 
     private func keep(_ arrival: ReceiverReport.Arrival) {

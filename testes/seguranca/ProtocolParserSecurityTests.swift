@@ -46,7 +46,7 @@ struct ProtocolParserSecurityTests {
 
     @Test("An unknown type is refused")
     func unknownType() {
-        for type: UInt16 in [0, 6, 15, 20, 999, .max] {
+        for type: UInt16 in [0, 6, 15, 22, 999, .max] {
             #expect(throws: ProtocolError.unknownType(type)) {
                 try Frame.decode(header(type: type, length: 0))
             }

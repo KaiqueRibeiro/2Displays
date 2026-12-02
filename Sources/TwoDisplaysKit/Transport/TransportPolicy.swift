@@ -29,7 +29,9 @@ public enum TransportPolicy {
 
     /// TCP without Nagle (each message leaves at once), with keepalive to notice a dead peer.
     /// Peer-to-peer (AWDL) stays off: the traffic goes through the home Wi-Fi or the cable.
-    public static func parameters(loopbackOnly: Bool, security: TransportSecurity = .plain) -> NWParameters {
+    /// With `route: .cable` (#25), Wi-Fi and cellular are not allowed: only a wired interface
+    /// (Ethernet, a USB-C adapter, the Thunderbolt bridge) can carry the connection.
+    public static func parameters(loopbackOnly: Bool, security: TransportSecurity = .plain, route: NetworkRoute = .any) -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.enableKeepalive = true
@@ -38,6 +40,9 @@ public enum TransportPolicy {
         tcp.keepaliveCount = 3
         let parameters = NWParameters(tls: tlsOptions(security), tcp: tcp)
         parameters.includePeerToPeer = false
+        if route == .cable {
+            parameters.prohibitedInterfaceTypes = [.wifi, .cellular]
+        }
         if loopbackOnly {
             parameters.requiredInterfaceType = .loopback
         }
@@ -120,6 +125,8 @@ public struct PathInfo: Codable, Equatable, Sendable {
         switch interfaceType {
         case "wifi": return "Wi-Fi" + name
         case "wiredEthernet": return "cabo" + name
+        // The Thunderbolt bridge (#25).
+        case "other" where interfaceName?.hasPrefix("bridge") == true: return "cabo Thunderbolt" + name
         case "loopback": return "loopback" + name
         case .some(let other): return other + name
         case .none: return "desconhecida"

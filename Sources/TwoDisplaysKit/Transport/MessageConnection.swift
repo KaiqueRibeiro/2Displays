@@ -63,20 +63,25 @@ public final class MessageConnection: @unchecked Sendable {
     }
 
     /// Connects to a host and port. Inside the tests, only to loopback.
-    public static func connect(host: String, port: UInt16, security: TransportSecurity = .plain) throws -> MessageConnection {
+    public static func connect(host: String, port: UInt16, security: TransportSecurity = .plain, route: NetworkRoute = .any) throws -> MessageConnection {
         try TransportPolicy.checkHost(host)
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
             throw ConnectionError.network("porta inválida \(port)")
         }
         let loopback = TransportPolicy.loopbackHosts.contains(host.lowercased())
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: TransportPolicy.parameters(loopbackOnly: loopback, security: security))
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: TransportPolicy.parameters(loopbackOnly: loopback, security: security, route: route))
         return MessageConnection(connection: connection, label: "\(host):\(port)")
     }
 
     /// Connects to an endpoint found by `ServiceBrowser` (never used inside the tests).
-    public static func connect(to endpoint: NWEndpoint, security: TransportSecurity = .plain) throws -> MessageConnection {
+    /// - Parameters:
+    ///   - route: `.cable` keeps the connection off the Wi-Fi (#25).
+    ///   - interface: the interface to resolve and connect through (the cable it was found on).
+    public static func connect(to endpoint: NWEndpoint, security: TransportSecurity = .plain, route: NetworkRoute = .any, interface: NWInterface? = nil) throws -> MessageConnection {
         try TestEnvironment.refuseInTests("o Bonjour da rede da casa")
-        let connection = NWConnection(to: endpoint, using: TransportPolicy.parameters(loopbackOnly: false, security: security))
+        let parameters = TransportPolicy.parameters(loopbackOnly: false, security: security, route: route)
+        if let interface { parameters.requiredInterface = interface }
+        let connection = NWConnection(to: endpoint, using: parameters)
         return MessageConnection(connection: connection, label: "bonjour")
     }
 

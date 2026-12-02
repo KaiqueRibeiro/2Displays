@@ -17,6 +17,9 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
     private let stats = NSTextField(labelWithString: "")
     /// Shows the overlay on the iMac (#11); S on the iMac does the same there.
     private let overlayBox = NSButton(checkboxWithTitle: "Estatísticas no iMac", target: nil, action: nil)
+    /// "Só vídeo" or "Sem perdas" (#19), for the next connection.
+    private let modePopup = NSPopUpButton()
+    static let modeTitles: [(SessionMode, String)] = [(.video, "Só vídeo"), (.lossless, "Sem perdas")]
     private var names: [String] = []
     private var chosen: String?
     private let log = Log.logger("app")
@@ -72,8 +75,15 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
         overlayBox.target = self
         overlayBox.action = #selector(overlayChanged(_:))
         overlayBox.toolTip = "Mostra os números de cada segundo num painel no canto da tela do iMac. No iMac, a tecla S faz o mesmo."
+        modePopup.addItems(withTitles: Self.modeTitles.map(\.1))
+        modePopup.target = self
+        modePopup.action = #selector(modeChanged(_:))
+        modePopup.toolTip = "Só vídeo: fluido, com o texto colorido um pouco borrado. Sem perdas: a imagem exata, mas lenta para rolar e para vídeos. Vale na próxima conexão."
+        let modeRow = NSStackView(views: [NSTextField(labelWithString: "Modo:"), modePopup])
+        modeRow.orientation = .horizontal
+        modeRow.spacing = 8
 
-        let stack = NSStackView(views: [title, row, codeRow, status, stats, overlayBox, note, quit])
+        let stack = NSStackView(views: [title, row, codeRow, modeRow, status, stats, overlayBox, note, quit])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -92,6 +102,7 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
         ))
         self.controller = controller
         overlayBox.state = controller.overlayOnIMac ? .on : .off
+        modePopup.selectItem(at: Self.modeTitles.firstIndex { $0.0 == controller.mode } ?? 0)
         showReceivers([])
         status.stringValue = "Escolha o iMac na lista. Na primeira vez, clique Parear; depois, Conectar."
         controller.startWatching()
@@ -144,6 +155,11 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
         controller?.setOverlay(sender.state == .on)
     }
 
+    @objc private func modeChanged(_ sender: NSPopUpButton) {
+        let index = max(0, sender.indexOfSelectedItem)
+        controller?.mode = Self.modeTitles[min(index, Self.modeTitles.count - 1)].0
+    }
+
     /// Each keystroke in the code field: the iMac's form, and the pairing at the sixth digit.
     func controlTextDidChange(_ notification: Notification) {
         guard (notification.object as? NSTextField) === codeField else { return }
@@ -177,6 +193,8 @@ final class SenderAppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDeleg
 
     private func show(_ phase: SenderController.Phase) {
         codeRow?.isHidden = phase != .pairing
+        // The mode is agreed when connecting: it changes only between sessions.
+        modePopup.isEnabled = phase == .idle
         if phase == .pairing {
             window?.makeFirstResponder(codeField)
         } else {

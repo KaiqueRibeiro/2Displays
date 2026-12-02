@@ -66,6 +66,13 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-11-30 | O modo sem perdas (#19) compara a tela em células de 64 px. As células alteradas vizinhas na mesma linha vão juntas, num pedaço só | Na sessão auditada, os retângulos do ScreenCaptureKit cobriram 52% da tela por quadro, quando só 11% mudou. Comparar célula por célula corta ~4,8× os bytes, e células pequenas cortam mais. Juntar as vizinhas evita o custo de muitas cópias pequenas no iMac (2.304 cópias de 64 px levam 26 ms, 144 de 256 px levam 7,5 ms) e melhora a compressão. |
 | 2026-11-30 | Na volta, cada pedaço tem uma folga própria depois dele, e cada thread tem o seu buffer de trabalho do Compression | Medido na 0.8.0: o decodificador escreve no byte extra da conferência de tamanho. Com os pedaços colados, esse byte era o primeiro do vizinho, escrito por outra thread, e a ida e volta saiu errada. Sem buffer de trabalho, o Compression aloca e zera um a cada pedaço (~200 MB/s). |
 | 2026-11-30 | A sonda de rede ganhou `--tls` com uma chave fixa e pública, derivada de um texto: não protege nada, e um teste de segurança garante que os apps nunca a usam | Os dois lados da medição, em dois Macs, precisam da mesma chave. Uma chave aleatória teria de ser impressa ou passada na linha de comando. |
+| 2026-12-01 | Modo sem perdas (#19): o MacBook guarda uma cópia exata do que o iMac tem e compara as células candidatas (as que os retângulos cobrem, mais uma fatia de varredura por atualização: a tela inteira a cada 36) com ela. Quando a tela para por 150 ms, varre tudo uma vez | A sessão auditada da 0.8.0 mostrou que os retângulos quase não esquecem mudanças, mas esquecem algumas, e cobrem 4,8× mais que o que mudou. Comparar com a cópia corta os bytes e corrige o que foi esquecido. |
+| 2026-12-01 | Nenhum pedaço sem perdas é descartado. Com mais de 1 MB sem confirmação, os quadros esperam numa caixa que guarda só o mais novo (e os retângulos de todos), e a próxima atualização leva o iMac direto a ele | Um pedaço depende do que o iMac já tem: descartá-lo deixaria a tela errada até a próxima mudança daquela célula. Os quadros pulados viram "descartados pela rede" no resumo, mas nada se perde. |
+| 2026-12-01 | No iMac, os pedaços vão para uma fila ordenada (`LosslessInbox`), e não para o "mais novo" do vídeo. A cada vsync, todos são aplicados na textura persistente, em ordem, numa fila só do Metal, e a textura aparece quando uma captura inteira chegou. Com mais de 256 MB parados na fila, ela é esvaziada e o iMac pede a tela inteira de novo | Cada pedaço se apoia nos anteriores. O limite protege a memória se a tela parar de esvaziar a fila (o app escondido, por exemplo). |
+| 2026-12-01 | A conferência pixel a pixel usa um hash por célula (FNV-1a de 8 em 8 bytes), feito pelo MacBook sobre a sua cópia e pelo iMac sobre a textura lida de volta, 1 s depois que a tela parou e tudo foi confirmado | O critério da Fase 2 conferido na tela real (Polaris com OCLP), e não só nos testes. O hash só serve para achar diferença: não protege nada. |
+| 2026-12-01 | Um app de outra versão se recusa com uma mensagem clara ("instale a mesma versão nos dois Macs"), sem mudar a versão do protocolo | Um receptor anterior à 0.9.0 devolve o combinado sem os campos novos; o emissor reconhece isso. Os arquivos `.tlxv` antigos continuam legíveis. |
+| 2026-12-01 | Com um cabo ativo (Ethernet, adaptador USB-C ou ponte Thunderbolt, lido das interfaces do sistema), o MacBook procura o iMac pelo Bonjour só pelo cabo, por até 2 s, e conecta presa à interface em que o achou, com o Wi-Fi e o celular proibidos e 4 s de prazo. Se o iMac não aparecer ou não responder pelo cabo, vai por qualquer caminho e avisa na janela. Uma recusa do iMac não é tentada de novo pelo Wi-Fi (#25) | Pedido do dono, que passou a testar com o cabo direto entre os dois Macs e o Wi-Fi ligado nos dois para a internet. Na primeira versão, o app foi pelo Wi-Fi, por dois motivos achados no cabo de verdade: (1) o caminho padrão do sistema é o da internet, e um cabo sem roteador (só 169.254) nunca aparece nele; (2) o endereço que o Bonjour entrega vem preso à interface em que achou o serviço, e com o Wi-Fi proibido a conexão nunca abria. Nada depende do cabo: sem ele, tudo é como antes. Mudar de caminho no meio da sessão fica para a Fase 3. |
+| 2026-12-02 | Nas estatísticas do painel (`senderStats`), os atrasos podem ser negativos, finitos e entre −1 milhão e 1 bilhão de ms. Contagens, tempo, bitrate, fila e incerteza do relógio continuam ≥ 0. O MacBook confere os números antes de mandar e, se o iMac fosse recusá-los, não manda aquele segundo | Na rodada 2 da 0.9.0, duas sessões sem perdas pelo cabo caíram com "o outro lado fechou a conexão". O iMac recusou o segundo ("número inválido") e fechou: o tempo "captura → saída" chegou a −8,3 e −10,3 ms. O horário de exibição que o ScreenCaptureKit dá ao quadro pode vir alguns ms depois da entrega, e montar os pedaços sem perdas leva só uns 2 ms. No vídeo, o mínimo foi −1,4 ms, mas o p50 do segundo nunca ficou negativo. O painel não vale uma sessão. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -89,6 +96,72 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - **Com o iMac no cabo (2026-11-30, #18):** o Wi-Fi do MacBook alterna entre trechos calmos (ping p50 2,6 ms, sem picos, ~820 Mbit/s) e trechos com picos (p95 218 ms, ~176 Mbit/s), com o `awdl0` ativo nos dois.
 
 ## Números medidos
+
+### 2026-12-02 · Rodada 3 da 0.9.0: uso real do modo sem perdas pelo cabo direto (#19)
+
+- **Montagem e versões:** as mesmas da rodada 2, com a correção do atraso negativo.
+- **Sessão sem perdas de 114 s,** com digitação, rolagem, janelas e menus. Terminou no MacBook, sem queda.
+- **Pixel a pixel com a tela parada:** 7 conferências, as 7 exatas, nenhuma célula diferente. É o critério da Fase 2 conferido na tela real do iMac (Polaris com OCLP).
+- **Nos segundos de movimento contínuo** (uns 37 dos 114 s):
+  - mudava de um quarto a mais da metade da tela a cada quadro, pela auditoria;
+  - o cabo levou 700–830 Mbit/s, perto do limite de 940;
+  - a captura até a tela ficou entre 75 e mais de 150 ms (p50 do segundo; 13 s acima de 150), contra 61–63 ms no "Só vídeo";
+  - a caixa do MacBook juntou até 48 capturas por segundo, sem perder nada.
+- **No total:** captura até a tela com p50 de 95 ms e p95 de 165 ms. 39% dos segundos contam como travada no `session-report`, porque nele a caixa juntando capturas conta como descarte.
+- **Sem erro nos logs dos dois Macs.** O MacBook não precisou deixar de mandar nenhum segundo do painel.
+- **O dono:** "bem mais lenta, com travadas constantes"; o resto do roteiro passou.
+- **Conclusão:**
+  - com o movimento contínuo, os pixels sem perdas não cabem no gigabit, e o atraso sobe;
+  - é o limite previsto do "Sem perdas" puro. O modo automático (0.11.0, #21) manda o movimento como vídeo e só o que parou sem perdas.
+
+### 2026-12-02 · Rodada 2 da 0.9.0: sessões reais pelo cabo direto (#19, #25)
+
+- **Versões:** apps da 0.9.0 em release, MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0. Cabo direto (`en7` no MacBook), o Wi-Fi ligado nos dois para a internet.
+- **Todas as sessões foram pelo cabo**, como a janela disse.
+- **Só vídeo** (`session-report`, três sessões de 187 a 399 s, uso misto):
+  - captura até a tela, p50 61–63 ms e p95 73–76 ms, como pelo Wi-Fi na 0.7.0 (59–66 ms);
+  - captura até a chegada ao iMac, p95 23 ms, e nenhum segundo com p95 acima de 50 ms. Pelo Wi-Fi, os picos de 200–400 ms vinham cerca de 2 vezes por segundo (#2);
+  - descartes em 5% dos segundos no máximo, de 1 a 5 quadros.
+  - **Conclusão:** o cabo tira os picos da rede, mas o p50 não muda. Os ~40 ms que sobram estão no iMac, do quadro decodificado até a tela, como já se sabia (0.12.0).
+- **Sem perdas:** duas sessões, de 17 e 3 s, caíram pelo atraso negativo (ver as decisões). Na de 17 s, com a tela mudando o tempo todo:
+  - ~51 mensagens de pedaços por segundo, 520 Mbit/s, fila de até 20 MB;
+  - captura até a tela, p50 71 ms, e p95 do segundo com mediana de 104 ms;
+  - 247 quadros pulados pela caixa do MacBook (nada se perde: a próxima atualização leva os pixels mais novos).
+  - Nenhuma conferência pixel a pixel: as duas caíram antes de a tela parar.
+
+### 2026-12-01 · Cabo de rede direto entre os dois Macs (#25, #6)
+
+- **Montagem:**
+  - MacBook com adaptador USB-C → Gigabit Ethernet (`en7`) e iMac com a Ethernet própria (`en0`), ligados direto, sem roteador;
+  - os dois a 1000baseT, cada um com o seu endereço autoatribuído (169.254.x.x);
+  - o Wi-Fi continua ligado nos dois para a internet, e o `awdl0` continua ativo.
+- **`net-run --via cabo`:**
+  - ping p50 0,8 ms, p95 1,0–1,1 ms, máximo de 1,4 a 17 ms, sem nenhum pico acima de 20 ms;
+  - vazão de 941 Mbit/s pelo IP e de 928 Mbit/s pelo Bonjour preso ao cabo, o limite do gigabit.
+- **`session-send --via cabo --lossless`** (4096×2304, emissor em debug):
+  - ~17 atualizações da tela inteira por segundo, contra ~4 pelo Wi-Fi com o mesmo build;
+  - captura até a tela: p50 94 ms, p95 108 ms;
+  - conferência pixel a pixel exata.
+  - **Por que mais rápido:** com o cabo respondendo em menos de 1 ms, o orçamento de 1 MB sem confirmação se esvazia na hora.
+- **Conclusão:** pelo cabo, os picos do Wi-Fi somem do caminho do vídeo, e sobra banda para o modo sem perdas.
+
+### 2026-12-01 · Modo sem perdas entre os dois Macs, quadros sintéticos (#19)
+
+- **Versões:** sonda da branch do #19, MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0.
+- **Condições:**
+  - `session-send --lossless --seconds 10`, 4096×2304, MacBook pelo Wi-Fi e iMac pelo cabo;
+  - os primeiros 5 s rolam, mudando a tela inteira a cada quadro, e os 5 s seguintes ficam parados;
+  - o iMac aplica os pedaços na GPU (Polaris) e lê a textura de volta para conferir.
+- **Emissor em release** (como no app):
+  - ~15 atualizações da tela inteira por segundo durante a rolagem, ~300 Mbit/s;
+  - montar os pedaços: p50 38 ms;
+  - captura até a tela: p50 83 ms, p95 113 ms;
+  - **conferência:** 1 de 1 exata, nenhuma célula diferente.
+- **Emissor em debug** (a sonda de sempre): ~4 atualizações por segundo, captura até a tela p50 166 ms. A diferença é só do build.
+- **Conclusão:**
+  - a rede não é o limite: 2,9 MB por atualização chegaram em ~28 ms;
+  - o limite é montar e comprimir a tela inteira;
+  - no uso comum, as mudanças são pequenas (24% dos segundos com menos de 1 MB/s bruto, #18).
 
 ### 2026-11-30 · Medições para o modo sem perdas (#18)
 

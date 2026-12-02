@@ -26,9 +26,10 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.showsCursor = showsCursor
     }
 
-    /// The capture for an encoder configuration: the same size, rate and pixel format.
-    public init(for encoder: EncoderConfiguration) {
-        self.init(width: encoder.width, height: encoder.height, frameRate: encoder.frameRate, input: encoder.input)
+    /// The capture for an encoder configuration: the same size, rate and pixel format. The lossless
+    /// mode (#19) captures BGRA: its pieces are the captured bytes themselves.
+    public init(for encoder: EncoderConfiguration, mode: SessionMode = .video) {
+        self.init(width: encoder.width, height: encoder.height, frameRate: encoder.frameRate, input: mode == .lossless ? .bgra : encoder.input)
     }
 
     /// The color space of the captured pixels: the one the virtual display reports (#1).

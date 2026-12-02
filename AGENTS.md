@@ -54,6 +54,7 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 
 - **Medição de rede:** `scripts/imac net-listen --once --seconds 400` em segundo plano e, quando ele disser "Escutando", `scripts/probe net-run --json > ~/Library/Caches/2Displays/probe/<nome>.json`. Os números vão para o `NOTES.md`; o JSON fica fora do projeto.
   - **Com TLS:** `--tls` nos dois lados (chave pública de medição, nunca a do pareamento).
+  - **Só pelo cabo:** `--via cabo` no `net-run` e no `session-send` (#25). Sem ele, vai pelo que o sistema escolher; o relatório diz a interface.
   - **O Wi-Fi alterna entre trechos calmos e trechos com picos:** compare rodadas feitas uma logo depois da outra, e olhe os picos do ping de cada uma antes de atribuir a diferença a outra coisa.
 - **Medição do modo sem perdas:** `scripts/probe lossless-bench` no MacBook e `scripts/imac lossless-bench` no iMac (`--cell`, `--codec`, `--threads`).
 - **Medição de codec:**
@@ -65,6 +66,8 @@ scripts/empacotar --check --saida <pasta>   # monta dos builds de debug, assina 
 - **Sessão dos apps entre os dois Macs, sem tocar nas telas:**
   1. `scripts/imac session-listen --once --seconds 120` em segundo plano;
   2. quando ele disser "Escutando", `scripts/probe session-send --json > ~/Library/Caches/2Displays/probe/<nome>.json`.
+  - **O modo sem perdas:** `session-send --lossless`, com a conferência pixel a pixel no fim.
+  - **Tempos do emissor:** a sonda é build de debug, e os apps são release. Para os tempos de montar os pedaços sem perdas, compile a sonda em release (`swift build -c release --product 2displays-probe --scratch-path ~/Library/Caches/2Displays/build/arm64-release`) e rode o binário de `…/arm64-release/release/`.
 - **Sessões reais do app:** o emissor salva o resumo de cada uma, com os números de cada segundo, em `~/Library/Caches/2Displays/sessoes/`.
   - `scripts/probe session-report` analisa o resumo mais recente; com `scripts/probe session-report <arquivo>`, um resumo dado (também os do `session-send --json`).
   - A análise traz o total, o atraso mais frequente segundo a segundo e as travadas. Os números vão para o `NOTES.md`.

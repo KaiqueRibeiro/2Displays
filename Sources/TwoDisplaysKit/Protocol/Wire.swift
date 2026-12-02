@@ -22,10 +22,13 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
     // Video (issue #3).
     case videoFrame = 16
     case keyframeRequest = 17
-    // Reserved for Phase 2 (lossless updates): known to the parser, not sent yet.
+    // Lossless pieces (#19).
     case tileUpdate = 18
     // The receiver confirms each frame on arrival (#9): the sender's measure of its queue.
     case frameAck = 19
+    // The pixel-for-pixel check of a still screen (#19): the sender's hashes, the receiver's answer.
+    case verify = 20
+    case verifyResult = 21
 
     // Pairing (#10): the key exchange and its confirmation, on the receiver's pairing listener.
     case pairing = 32
@@ -39,18 +42,21 @@ public enum MessageType: UInt16, CaseIterable, Sendable, Codable {
         switch self {
         case .hello, .pairing, .senderStats: 4 * 1024
         case .overlay: 256
-        case .ping, .pong, .keyframeRequest, .frameAck: 64
+        case .ping, .pong, .keyframeRequest, .frameAck, .verifyResult: 64
         case .stats: 1024 * 1024
         case .probeData: 4 * 1024 * 1024
         // A 4096×2304 key frame at 50 Mbps is around 1–2 MB.
         case .videoFrame: 16 * 1024 * 1024
-        case .tileUpdate: 32 * 1024 * 1024
+        // The sender aims at 2 MB: on one connection, a big message holds back everything behind it.
+        case .tileUpdate: 4 * 1024 * 1024
+        // A hash per cell: 36,864 cells of 16 px in 4K.
+        case .verify: 512 * 1024
         }
     }
 
-    /// Types this version sends and handles.
+    /// Types known to the parser but not handled yet (none since #19).
     public var isReserved: Bool {
-        self == .tileUpdate
+        false
     }
 }
 
