@@ -5,7 +5,7 @@ import ScreenCaptureKit
 import Testing
 import TwoDisplaysKit
 import TwoDisplaysReceiverCore
-import TwoDisplaysSenderCore
+@testable import TwoDisplaysSenderCore
 import VideoToolbox
 
 @Suite("NV12 to RGB (BT.709, video range)")
@@ -117,7 +117,10 @@ struct CaptureSettingsTests {
         #expect(configuration.minimumFrameInterval == CMTime(value: 1, timescale: 60))
         #expect(configuration.queueDepth == 3)
         #expect(configuration.showsCursor)
-        #expect(!configuration.scalesToFit)
+        // The whole display, shrunk to the iMac's size when it has more pixels (#20).
+        #expect(configuration.scalesToFit)
+        #expect(configuration.preservesAspectRatio)
+        #expect(configuration.captureResolution == .best)
         #expect(!configuration.capturesAudio)
         #expect(configuration.colorMatrix == kCVImageBufferYCbCrMatrix_ITU_R_709_2)
         #expect(configuration.colorSpaceName == CGColorSpace.sRGB)
@@ -125,6 +128,24 @@ struct CaptureSettingsTests {
         let bgra = SCStreamConfiguration()
         CaptureSettings(width: 1280, height: 720, input: .bgra).apply(to: bgra)
         #expect(bgra.pixelFormat == kCVPixelFormatType_32BGRA)
+    }
+
+    @Test("How much the capture shrinks the display (#20): 0.8 when 5120 pixels become 4096; nothing when they match or are unknown")
+    func outputScale() {
+        #expect(ScreenCaptureSource.outputScale(captureWidth: 4096, displayPixelWidth: 5120) == 0.8)
+        #expect(ScreenCaptureSource.outputScale(captureWidth: 4096, displayPixelWidth: 4096) == nil)
+        #expect(ScreenCaptureSource.outputScale(captureWidth: 4096, displayPixelWidth: nil) == nil)
+        #expect(ScreenCaptureSource.outputScale(captureWidth: 4096, displayPixelWidth: 0) == nil)
+    }
+
+    @Test("The frame's rects and scale, with the shrink, as ScreenCaptureKit hands them (#18, #20)")
+    func frameDamage() {
+        let info: [SCStreamFrameInfo: Any] = [
+            .dirtyRects: [CGRect(x: 1, y: 2, width: 3, height: 4).dictionaryRepresentation],
+            .scaleFactor: NSNumber(value: 2.0),
+        ]
+        #expect(ScreenCaptureSource.damage(info, outputScale: 0.8) == FrameDamage(rects: [CGRect(x: 1, y: 2, width: 3, height: 4)], scaleFactor: 2, outputScale: 0.8))
+        #expect(ScreenCaptureSource.damage([.scaleFactor: NSNumber(value: 2.0)]) == nil)
     }
 
     @Test("The encoder is told the same matrix as the capture and the shader")

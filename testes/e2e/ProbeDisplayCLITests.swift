@@ -21,17 +21,17 @@ struct ProbeDisplayCLITests {
         )
     }
 
-    @Test("--dry-run prints the standard descriptor as JSON")
+    @Test("--dry-run prints the app's descriptor as JSON: \"looks like 2560 × 1440\" first (#20)")
     func dryRun() throws {
         let result = try ProcessRunner.run(probe(), ["display", "--dry-run"])
         #expect(result.exitCode == 0, "stderr: \(result.standardError)")
         let report = try JSONDecoder().decode(DryRun.self, from: Data(result.standardOutput.utf8))
-        #expect(report.configuration == .standard(variant: .a))
-        #expect(report.targetPoints == PixelSize(width: 2048, height: 1152))
-        #expect(report.targetPixels == PixelSize(width: 4096, height: 2304))
+        #expect(report.configuration == .app)
+        #expect(report.targetPoints == PixelSize(width: 2560, height: 1440))
+        #expect(report.targetPixels == PixelSize(width: 5120, height: 2880))
     }
 
-    @Test("--variant b and c are passed through to the descriptor", arguments: [VirtualDisplayConfiguration.Variant.b, .c])
+    @Test("--variant a, b and c are passed through to the descriptor", arguments: VirtualDisplayConfiguration.Variant.allCases)
     func variants(_ variant: VirtualDisplayConfiguration.Variant) throws {
         let result = try ProcessRunner.run(probe(), ["display", "--dry-run", "--variant", variant.rawValue])
         #expect(result.exitCode == 0)

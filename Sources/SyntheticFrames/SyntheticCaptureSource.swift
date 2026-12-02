@@ -21,6 +21,9 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     /// With `reportsDamage`: every frame says nothing changed, even while it scrolls (a capture
     /// that misses every change, for the tests of the sweep, #19).
     public let silentDamage: Bool
+    /// With `reportsDamage`: the frames are a display shrunk by this much (#20, 0.8 for "looks
+    /// like 2560 × 1440"), and the rects come in that display's pixels.
+    public let shrunkBy: Double?
 
     private let pool: CVPixelBufferPool
     private let referencePool: CVPixelBufferPool
@@ -30,14 +33,18 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
     private var next = 0
     private var indexByTime: [UInt64: Int] = [:]
 
-    public init(width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1, reportsDamage: Bool = false, silentDamage: Bool = false) {
+    public init(
+        width: Int, height: Int, input: PixelInput, frames: Int, frameRate: Double = 60, burst: Int = 1,
+        reportsDamage: Bool = false, silentDamage: Bool = false, shrunkBy: Double? = nil
+    ) {
         source = SyntheticFrameSource(width: width, height: height, scrollFrames: frames / 2)
         self.input = input
         self.frames = frames
         self.frameRate = frameRate
         self.burst = max(1, burst)
-        self.reportsDamage = reportsDamage || silentDamage
+        self.reportsDamage = reportsDamage || silentDamage || shrunkBy != nil
         self.silentDamage = silentDamage
+        self.shrunkBy = shrunkBy
         pool = PixelBuffers.makePool(width: width, height: height, format: input.pixelFormat)!
         referencePool = PixelBuffers.makePool(width: width, height: height)!
     }
@@ -92,9 +99,12 @@ public final class SyntheticCaptureSource: VideoFrameSource, @unchecked Sendable
         }
     }
 
-    /// The whole frame when it differs from the one before (the first frame, and while scrolling).
+    /// The whole frame when it differs from the one before (the first frame, and while scrolling),
+    /// in the display's pixels when it is shrunk.
     func damage(_ index: Int) -> FrameDamage {
         let moved = !silentDamage && (index == 0 || source.offset(for: index) != source.offset(for: index - 1))
-        return FrameDamage(rects: moved ? [CGRect(x: 0, y: 0, width: source.width, height: source.height)] : [], scaleFactor: 2)
+        let toDisplay = 1 / (shrunkBy ?? 1)
+        let whole = CGRect(x: 0, y: 0, width: Double(source.width) * toDisplay, height: Double(source.height) * toDisplay)
+        return FrameDamage(rects: moved ? [whole] : [], scaleFactor: 2, outputScale: shrunkBy)
     }
 }

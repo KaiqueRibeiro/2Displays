@@ -95,6 +95,20 @@ struct LosslessLoopbackTests {
         #expect((summary.verify?.exact ?? 0) >= 1)
     }
 
+    @Test("Shrunk capture (#20): rects in the display's pixels, the picture exact, and the summary knows the display's mode")
+    func shrunkCapture() async throws {
+        let capture = SyntheticCaptureSource(width: Self.width, height: Self.height, input: .bgra, frames: 120, shrunkBy: 0.8)
+        let (summary, canvas, _) = try await run(capture)
+        #expect(canvas.matches(try #require(capture.reference(capture.frames - 1))), "a imagem do receptor não é o último quadro")
+        #expect(summary.verify?.mismatchedCells == 0)
+        #expect(summary.receiverErrors.isEmpty, "\(summary.receiverErrors)")
+        let seconds = (summary.intervals ?? []).compactMap(\.damage).filter { $0.frames > 0 }
+        #expect(!seconds.isEmpty)
+        #expect(seconds.allSatisfy { $0.outputScale == 0.8 })
+        // The test's capture is 1280 × 720: shrunk by 0.8, it came from a display that looks like 800 × 450.
+        #expect(SessionReport(summary).displayModes.map(\.points) == [PixelSize(width: 800, height: 450)])
+    }
+
     @Test("The network stalls for a second in the middle of the scroll: nothing is lost, the queue stays near the budget")
     func stall() async throws {
         let capture = SyntheticCaptureSource(width: Self.width, height: Self.height, input: .bgra, frames: 180, reportsDamage: true)

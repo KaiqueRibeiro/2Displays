@@ -29,7 +29,7 @@ public final class VirtualDisplayController {
     private var display: CGVirtualDisplay?
     private let log = Log.logger("virtual-display")
 
-    public init(configuration: VirtualDisplayConfiguration = .standard()) {
+    public init(configuration: VirtualDisplayConfiguration = .app) {
         self.configuration = configuration
     }
 

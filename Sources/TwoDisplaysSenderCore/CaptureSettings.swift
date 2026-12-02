@@ -49,7 +49,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         configuration.pixelFormat = input.pixelFormat
         configuration.queueDepth = queueDepth
         configuration.showsCursor = showsCursor
-        configuration.scalesToFit = false
+        // In "looks like 2560 × 1440" the display has 5120 × 2880 pixels: ScreenCaptureKit takes
+        // all of them and shrinks the whole display to the iMac's size, once, on the MacBook (#20).
+        // In "looks like 2048 × 1152" the sizes match and nothing is scaled.
+        configuration.captureResolution = .best
+        configuration.scalesToFit = true
+        configuration.preservesAspectRatio = true
         configuration.capturesAudio = false
         configuration.colorSpaceName = Self.colorSpace
         if input == .yuv420v {
