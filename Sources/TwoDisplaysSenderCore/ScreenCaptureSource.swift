@@ -36,6 +36,11 @@ public final class ScreenCaptureSource: NSObject, VideoFrameSource, SCStreamOutp
     private var stream: SCStream?
     private var handler: (@Sendable (CapturedFrame) -> Void)?
     private let log = Log.logger("capture")
+    /// The display's width in pixels, read again every half second (the owner may switch between
+    /// "looks like 2560 × 1440" and 2048 × 1152 during a session, #20). Only on `queue`.
+    private var displayPixelWidth: Int?
+    private var displayPixelWidthReadAt: UInt64?
+    private static let displayModeRefresh: UInt64 = 500_000_000
 
     public init(displayID: CGDirectDisplayID, settings: CaptureSettings) {
         self.displayID = displayID
@@ -120,19 +125,38 @@ public final class ScreenCaptureSource: NSObject, VideoFrameSource, SCStreamOutp
         else { return }
         // The time the frame reached the display, not the time it was handed over.
         let captureTime = (info[.displayTime] as? UInt64).map(MonotonicClock.nanoseconds(fromMachTime:)) ?? MonotonicClock.now()
-        handler(CapturedFrame(buffer: buffer, captureTime: captureTime, damage: Self.damage(info)))
+        let outputScale = Self.outputScale(captureWidth: CVPixelBufferGetWidth(buffer), displayPixelWidth: currentDisplayPixelWidth())
+        handler(CapturedFrame(buffer: buffer, captureTime: captureTime, damage: Self.damage(info, outputScale: outputScale)))
     }
 
-    /// What changed since the frame before (#18): the rects as ScreenCaptureKit gives them, and its
-    /// scale. nil when the frame came without the rects.
-    static func damage(_ info: [SCStreamFrameInfo: Any]) -> FrameDamage? {
+    /// The display's width in pixels (5120 in "looks like 2560 × 1440"), at most half a second old.
+    private func currentDisplayPixelWidth() -> Int? {
+        let now = MonotonicClock.now()
+        if let readAt = displayPixelWidthReadAt, now &- readAt < Self.displayModeRefresh { return displayPixelWidth }
+        displayPixelWidth = CGDisplayCopyDisplayMode(displayID)?.pixelWidth
+        displayPixelWidthReadAt = now
+        return displayPixelWidth
+    }
+
+    /// Pixels of the capture per pixel of the display (#20): 0.8 when 5120 become 4096; nil when
+    /// they match or the display's size is unknown.
+    static func outputScale(captureWidth: Int, displayPixelWidth: Int?) -> Double? {
+        guard let displayPixelWidth, displayPixelWidth > 0, captureWidth > 0 else { return nil }
+        let scale = Double(captureWidth) / Double(displayPixelWidth)
+        return abs(scale - 1) < 0.001 ? nil : scale
+    }
+
+    /// What changed since the frame before (#18): the rects as ScreenCaptureKit gives them, its
+    /// scale and how much the capture shrinks the display (#20). nil when the frame came without
+    /// the rects.
+    static func damage(_ info: [SCStreamFrameInfo: Any], outputScale: Double? = nil) -> FrameDamage? {
         guard let list = info[.dirtyRects] as? [Any] else { return nil }
         let rects = list.compactMap { item -> CGRect? in
             guard let dictionary = item as? NSDictionary else { return nil }
             return CGRect(dictionaryRepresentation: dictionary as CFDictionary)
         }
         let scale = (info[.scaleFactor] as? NSNumber)?.doubleValue
-        return FrameDamage(rects: rects, scaleFactor: scale)
+        return FrameDamage(rects: rects, scaleFactor: scale, outputScale: outputScale)
     }
 
     public func stream(_ stream: SCStream, didStopWithError error: Error) {

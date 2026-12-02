@@ -21,7 +21,7 @@ enum Probe {
         --check               Confere modos, HiDPI e escala, imprime JSON e encerra.
         --seconds <N>         Tempo com o monitor ligado (padrão do --check: 20).
         --variant <a|b|c>     a: modo 2048×1152 em pontos; b: o mesmo + 4096×2304;
-                              c: "parece 2560×1440" (5120×2880) + 2048×1152 (padrão: a).
+                              c: "parece 2560×1440" (5120×2880) + 2048×1152, o do app (padrão: c).
         --dry-run             Só imprime o descritor, sem criar nada.
       net-listen              Escuta a sonda de rede (no iMac) e se anuncia no Bonjour.
         --port <N>            Porta TCP (padrão: 47811; 0 escolhe uma livre).

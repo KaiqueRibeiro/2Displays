@@ -47,6 +47,19 @@ struct VirtualDisplayConfigurationTests {
         #expect(configuration.vendorID == VirtualDisplayConfiguration.standard(variant: .a).vendorID)
     }
 
+    @Test("The app's display (#20): variant C, 2560 first (the default), 2048 offered, the same identity as before")
+    func app() {
+        let app = VirtualDisplayConfiguration.app
+        #expect(app == .standard(variant: .c))
+        #expect(app.modes.first == .init(width: 2560, height: 1440, refreshRate: 60))
+        #expect(app.modes.contains(.init(width: 2048, height: 1152, refreshRate: 60)))
+        #expect(app.hiDPI)
+        // The same vendor, product and serial: macOS keeps where the owner put the display.
+        let before = VirtualDisplayConfiguration.standard(variant: .a)
+        #expect(app.vendorID == before.vendorID && app.productID == before.productID && app.serialNumber == before.serialNumber)
+        #expect(app.redPrimary == before.redPrimary && app.whitePoint == before.whitePoint)
+    }
+
     @Test("Display P3 primaries with the D65 white point")
     func primaries() {
         let configuration = VirtualDisplayConfiguration.standard()

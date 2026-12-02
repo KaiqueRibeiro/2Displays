@@ -43,10 +43,11 @@ public final class LosslessEncoder: @unchecked Sendable {
         sent.deallocate()
     }
 
-    /// A frame's rects (in pixels, #18) become candidates; a frame without them makes every cell one.
+    /// A frame's rects (in pixels, #18; both readings when the capture is shrunk, #20) become
+    /// candidates; a frame without them makes every cell one.
     public func note(_ damage: FrameDamage?) {
         guard let damage else { return markAllCandidates() }
-        for (index, covered) in DamageCells.covered(damage.rects, scale: 1, grid: grid).enumerated() where covered {
+        for (index, covered) in damage.candidateCells(grid: grid).enumerated() where covered {
             candidates[index] = true
         }
     }

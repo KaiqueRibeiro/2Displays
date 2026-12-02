@@ -49,7 +49,8 @@ enum DisplayCommand {
             Output.usageError("\(option) precisa de um valor")
             return ExitCode.usage
         }
-        let variantName = options.value("--variant") ?? "a"
+        // By default, the app's display (#20).
+        let variantName = options.value("--variant") ?? VirtualDisplayConfiguration.app.variant.rawValue
         guard let variant = VirtualDisplayConfiguration.Variant(rawValue: variantName) else {
             Output.usageError("Variante inválida: \(variantName) (use a, b ou c)")
             return ExitCode.usage

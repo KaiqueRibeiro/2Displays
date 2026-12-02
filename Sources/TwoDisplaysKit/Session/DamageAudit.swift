@@ -8,16 +8,41 @@ public struct FrameDamage: Equatable, Sendable {
     public var rects: [CGRect]
     /// `SCStreamFrameInfo.scaleFactor`, when given.
     public var scaleFactor: Double?
+    /// Pixels of the capture per pixel of the display (#20): 0.8 when "looks like 2560 × 1440"
+    /// (5120 px) is shrunk to the iMac's 4096; nil when the sizes match.
+    public var outputScale: Double?
 
-    public init(rects: [CGRect], scaleFactor: Double? = nil) {
+    public init(rects: [CGRect], scaleFactor: Double? = nil, outputScale: Double? = nil) {
         self.rects = rects
         self.scaleFactor = scaleFactor
+        self.outputScale = outputScale
+    }
+
+    /// Shrinking spreads one pixel of the display over its neighbours in the capture.
+    static let shrunkMargin = 2.0
+
+    /// The scale when the capture is shrunk; nil when it is 1:1 (or the scale makes no sense).
+    var shrunk: Double? {
+        guard let outputScale, outputScale.isFinite, outputScale > 0, abs(outputScale - 1) > 0.001 else { return nil }
+        return outputScale
+    }
+
+    /// The cells the lossless mode compares (#19): the rects read as pixels of the capture (#18).
+    /// When the capture is shrunk, it is not known whether ScreenCaptureKit gives them in pixels of
+    /// the capture or of the display, so both readings count, a little wider (#20). A cell too many
+    /// costs a comparison on the MacBook, never bandwidth.
+    public func candidateCells(grid: TileGrid) -> [Bool] {
+        guard let scale = shrunk else { return DamageCells.covered(rects, scale: 1, grid: grid) }
+        let asCapture = DamageCells.covered(rects, scale: 1, margin: Self.shrunkMargin, grid: grid)
+        let asDisplay = DamageCells.covered(rects, scale: scale, margin: Self.shrunkMargin, grid: grid)
+        return zip(asCapture, asDisplay).map { $0 || $1 }
     }
 }
 
 /// One second of what changed on the screen, for the lossless mode's budget (#18). Counts are in
-/// cells of `DamageAuditor.cell` pixels; each rect is read both as pixels and as points (×2), and
-/// the audit tells which reading is right.
+/// cells of `DamageAuditor.cell` pixels; each rect is read as pixels of the capture and as points
+/// of the display (×2, or ×1.6 when the capture is shrunk), and, when it is shrunk (#20), also as
+/// pixels of the display (×0.8). The audit tells which reading is right.
 public struct DamageInterval: Codable, Equatable, Sendable {
     /// Frames that came with the rects (all of them in the app).
     public var frames = 0
@@ -27,6 +52,15 @@ public struct DamageInterval: Codable, Equatable, Sendable {
     /// Cells covered by the rects, summed over the frames: what the lossless mode would send.
     public var cellsAsPixels = 0
     public var cellsAsPoints = 0
+    /// The reading as pixels of the display, only with the capture shrunk (#20); nil otherwise and
+    /// in the summaries written before 0.10.0.
+    public var cellsAsDisplayPixels: Int?
+    public var maxCellsAsDisplayPixels: Int?
+    public var missedAsDisplayPixels: Int?
+    public var extraAsDisplayPixels: Int?
+    /// Pixels of the capture per pixel of the display (#20): 0.8 in "looks like 2560 × 1440"; nil
+    /// when the capture is 1:1.
+    public var outputScale: Double?
     /// The most cells covered in one frame.
     public var maxCellsAsPixels = 0
     public var maxCellsAsPoints = 0
@@ -51,18 +85,25 @@ public struct DamageInterval: Codable, Equatable, Sendable {
     func validate() -> Bool {
         let counts = [frames, rects, emptyFrames, cellsAsPixels, cellsAsPoints, maxCellsAsPixels, maxCellsAsPoints,
                       audited, changedCells, missedAsPixels, missedAsPoints, extraAsPixels, extraAsPoints, changedWithoutRects]
-        return counts.allSatisfy { (0...Self.maxCount).contains($0) } && (scaleFactor.map { $0.isFinite && $0 > 0 && $0 < 100 } ?? true)
+            + [cellsAsDisplayPixels, maxCellsAsDisplayPixels, missedAsDisplayPixels, extraAsDisplayPixels].compactMap { $0 }
+        return counts.allSatisfy { (0...Self.maxCount).contains($0) }
+            && (scaleFactor.map { $0.isFinite && $0 > 0 && $0 < 100 } ?? true)
+            && (outputScale.map { $0.isFinite && $0 > 0 && $0 <= 10 } ?? true)
     }
 }
 
 /// Which cells of a grid a set of rects covers.
 public enum DamageCells {
-    /// - Parameter scale: 1 reads the rects as pixels, 2 as points of a HiDPI display.
-    public static func covered(_ rects: [CGRect], scale: Double, grid: TileGrid) -> [Bool] {
+    /// - Parameters:
+    ///   - scale: 1 reads the rects as pixels, 2 as points of a HiDPI display; 0.8 as pixels of a
+    ///     display shrunk into the capture (#20).
+    ///   - margin: pixels of the grid added around each rect, after scaling.
+    public static func covered(_ rects: [CGRect], scale: Double, margin: Double = 0, grid: TileGrid) -> [Bool] {
         var cells = [Bool](repeating: false, count: grid.count)
         let bounds = CGRect(x: 0, y: 0, width: grid.width, height: grid.height)
-        for rect in rects {
+        for rect in rects where !rect.isNull && rect.width > 0 && rect.height > 0 {
             let scaled = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+                .insetBy(dx: -margin, dy: -margin)
             let clipped = scaled.intersection(bounds)
             guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { continue }
             let firstColumn = Int(clipped.minX) / grid.cell
@@ -184,8 +225,11 @@ public final class DamageAuditor: @unchecked Sendable {
     public func observe(_ frame: CapturedFrame) -> DamageInterval? {
         guard let damage = frame.damage else { return nil }
         let grid = TileGrid(width: CVPixelBufferGetWidth(frame.buffer), height: CVPixelBufferGetHeight(frame.buffer), cell: Self.cell)
+        // Shrunk (#20): pixels of the display are 0.8 of the capture's, and its points 1.6.
+        let shrunk = damage.shrunk
         let asPixels = DamageCells.covered(damage.rects, scale: 1, grid: grid)
-        let asPoints = DamageCells.covered(damage.rects, scale: 2, grid: grid)
+        let asPoints = DamageCells.covered(damage.rects, scale: 2 * (shrunk ?? 1), grid: grid)
+        let asDisplayPixels = shrunk.map { DamageCells.covered(damage.rects, scale: $0, grid: grid) }
         var result = DamageInterval()
         result.frames = 1
         result.rects = damage.rects.count
@@ -195,6 +239,13 @@ public final class DamageAuditor: @unchecked Sendable {
         result.maxCellsAsPixels = result.cellsAsPixels
         result.maxCellsAsPoints = result.cellsAsPoints
         result.scaleFactor = damage.scaleFactor
+        if let asDisplayPixels {
+            result.cellsAsDisplayPixels = asDisplayPixels.filter { $0 }.count
+            result.maxCellsAsDisplayPixels = result.cellsAsDisplayPixels
+            result.missedAsDisplayPixels = 0
+            result.extraAsDisplayPixels = 0
+            result.outputScale = shrunk
+        }
 
         // The frame before was copied: compare, then forget it.
         if let previous = pending {
@@ -206,9 +257,11 @@ public final class DamageAuditor: @unchecked Sendable {
                         result.changedCells += 1
                         if !asPixels[index] { result.missedAsPixels += 1 }
                         if !asPoints[index] { result.missedAsPoints += 1 }
+                        if asDisplayPixels?[index] == false { result.missedAsDisplayPixels? += 1 }
                     } else {
                         if asPixels[index] { result.extraAsPixels += 1 }
                         if asPoints[index] { result.extraAsPoints += 1 }
+                        if asDisplayPixels?[index] == true { result.extraAsDisplayPixels? += 1 }
                     }
                 }
                 if damage.rects.isEmpty, result.changedCells > 0 { result.changedWithoutRects = 1 }
@@ -238,5 +291,11 @@ extension DamageInterval {
         extraAsPoints += other.extraAsPoints
         changedWithoutRects += other.changedWithoutRects
         if other.scaleFactor != nil { scaleFactor = other.scaleFactor }
+        func sum(_ a: Int?, _ b: Int?) -> Int? { a == nil && b == nil ? nil : (a ?? 0) + (b ?? 0) }
+        cellsAsDisplayPixels = sum(cellsAsDisplayPixels, other.cellsAsDisplayPixels)
+        maxCellsAsDisplayPixels = [maxCellsAsDisplayPixels, other.maxCellsAsDisplayPixels].compactMap { $0 }.max()
+        missedAsDisplayPixels = sum(missedAsDisplayPixels, other.missedAsDisplayPixels)
+        extraAsDisplayPixels = sum(extraAsDisplayPixels, other.extraAsDisplayPixels)
+        if other.outputScale != nil { outputScale = other.outputScale }
     }
 }

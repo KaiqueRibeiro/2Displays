@@ -6,7 +6,7 @@ public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
     /// A: one HiDPI mode given in points (DeskPad style).
     /// B: the same plus a 1:1 mode at full pixel size, in case A does not produce the HiDPI mode.
     /// C: "looks like 2560 × 1440", 5120 × 2880 pixels, plus the 2048 × 1152 mode (#18). The
-    /// capture would shrink it to the iMac's 4096 × 2304 once, on the MacBook (#20).
+    /// capture shrinks it to the iMac's 4096 × 2304 once, on the MacBook: the app's display (#20).
     public enum Variant: String, Codable, Sendable, CaseIterable {
         case a, b, c
     }
@@ -93,6 +93,11 @@ public struct VirtualDisplayConfiguration: Codable, Equatable, Sendable {
             modes: modes
         )
     }
+
+    /// The app's display (#20): "looks like 2560 × 1440" first, the default (the owner wants the
+    /// most space), and "looks like 2048 × 1152", chosen in System Settings → Displays. Either way
+    /// the capture is the iMac's 4096 × 2304, shrunk once on the MacBook when the mode is 2560.
+    public static var app: VirtualDisplayConfiguration { standard(variant: .c) }
 
     /// The mode the receiver needs for 1:1: half the pixels in points when HiDPI.
     public var targetPoints: PixelSize {

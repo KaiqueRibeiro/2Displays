@@ -96,6 +96,113 @@ struct DamageAuditTests {
         #expect(lying.missedAsPixels == 1)
     }
 
+    @Test("Shrunk capture (#20): a rect in the display's pixels lands on the capture's cells at 0.8, and in points at 1.6")
+    func shrunkCoverage() {
+        func cells(_ rect: CGRect, scale: Double, margin: Double = 0) -> [Int] {
+            DamageCells.covered([rect], scale: scale, margin: margin, grid: grid).enumerated().filter(\.element).map(\.offset)
+        }
+        // Display pixels 160–239 are capture pixels 128–191: cell 2 of the first row.
+        #expect(cells(CGRect(x: 160, y: 0, width: 80, height: 80), scale: 0.8) == [2])
+        // Read as the capture's own pixels, the same rect falls on cells 2 and 3, rows 0 and 1.
+        #expect(cells(CGRect(x: 160, y: 0, width: 80, height: 80), scale: 1) == [2, 3, 6, 7])
+        // Display points 80–119 are capture pixels 128–191 too.
+        #expect(cells(CGRect(x: 80, y: 0, width: 40, height: 40), scale: 1.6) == [2])
+        // A margin of 2 pixels reaches into the neighbouring cells.
+        #expect(cells(CGRect(x: 160, y: 0, width: 80, height: 80), scale: 0.8, margin: 2) == [1, 2, 3, 5, 6, 7])
+        // An empty rect covers nothing, even with a margin.
+        #expect(cells(.zero, scale: 0.8, margin: 2).isEmpty)
+    }
+
+    @Test("Shrunk capture (#20): the lossless candidates are both readings, a little wider; 1:1 stays as it was")
+    func shrunkCandidates() {
+        let rect = CGRect(x: 160, y: 0, width: 80, height: 80)
+        func candidates(_ damage: FrameDamage) -> [Int] {
+            damage.candidateCells(grid: grid).enumerated().filter(\.element).map(\.offset)
+        }
+        #expect(candidates(FrameDamage(rects: [rect])) == [2, 3, 6, 7])
+        #expect(candidates(FrameDamage(rects: [rect], outputScale: 1)) == [2, 3, 6, 7])
+        #expect(candidates(FrameDamage(rects: [rect], outputScale: 0.8)) == [1, 2, 3, 5, 6, 7])
+        // A scale that makes no sense is read as 1:1.
+        #expect(candidates(FrameDamage(rects: [rect], outputScale: .nan)) == [2, 3, 6, 7])
+    }
+
+    @Test("Shrunk capture (#20): the audit reads the rects as the display's pixels too, and finds them right")
+    func shrunkAudit() throws {
+        let auditor = DamageAuditor(sampleEvery: 1)
+        _ = auditor.observe(CapturedFrame(buffer: try frame(), captureTime: 1, damage: FrameDamage(rects: [], outputScale: 0.8)))
+        // Cell 2 changes (capture pixel 130, 10); the rect says so in the display's pixels.
+        let second = try frame()
+        poke(second, x: 130, y: 10)
+        let damage = FrameDamage(rects: [CGRect(x: 160, y: 0, width: 80, height: 80)], scaleFactor: 2, outputScale: 0.8)
+        let observed = try #require(auditor.observe(CapturedFrame(buffer: second, captureTime: 2, damage: damage)))
+        #expect(observed.changedCells == 1)
+        #expect(observed.missedAsDisplayPixels == 0)
+        #expect(observed.extraAsDisplayPixels == 0)
+        #expect(observed.cellsAsDisplayPixels == 1)
+        // As the capture's pixels it covers four cells, three of them unchanged.
+        #expect(observed.missedAsPixels == 0 && observed.extraAsPixels == 3)
+        #expect(observed.outputScale == 0.8)
+
+        // 1:1: no reading as the display's pixels.
+        let direct = try #require(DamageAuditor().observe(CapturedFrame(buffer: try frame(), captureTime: 3, damage: FrameDamage(rects: []))))
+        #expect(direct.cellsAsDisplayPixels == nil && direct.outputScale == nil)
+    }
+
+    @Test("Shrunk capture (#20): the report judges the shrunk seconds apart and names the display's mode")
+    func shrunkReport() {
+        var direct = DamageInterval()
+        direct.frames = 60
+        direct.cellsAsPixels = 100
+        direct.cellsAsPoints = 400
+        direct.audited = 6
+        direct.changedCells = 12
+        direct.missedAsPoints = 9
+        direct.scaleFactor = 2
+        var shrunk = DamageInterval()
+        shrunk.frames = 60
+        shrunk.cellsAsPixels = 300
+        shrunk.cellsAsPoints = 500
+        shrunk.cellsAsDisplayPixels = 200
+        shrunk.audited = 6
+        shrunk.changedCells = 12
+        shrunk.missedAsPixels = 7
+        shrunk.missedAsPoints = 11
+        shrunk.missedAsDisplayPixels = 0
+        shrunk.scaleFactor = 2
+        shrunk.outputScale = 0.8
+        var summary = SessionReportTests().summary([
+            { var s = SessionReportTests().second(1); s.damage = shrunk; return s }(),
+            { var s = SessionReportTests().second(2); s.damage = shrunk; return s }(),
+            { var s = SessionReportTests().second(3); s.damage = direct; return s }(),
+        ])
+        summary.encoder = .phase1
+        let report = SessionReport(summary)
+        #expect(report.damage?.unit == "pixels")
+        #expect(report.damage?.shrunkUnit == "pixels do monitor")
+        #expect(report.damage?.shrunk?.audited == 12)
+        // The summary's capture is 4096 × 2304: shrunk by 0.8, the display looked like 2560 × 1440.
+        #expect(report.displayModes == [
+            .init(points: PixelSize(width: 2560, height: 1440), outputScale: 0.8, seconds: 2),
+            .init(points: PixelSize(width: 2048, height: 1152), outputScale: nil, seconds: 1),
+        ])
+        // The shrunk seconds count the display's reading: 200 cells of 64×64 BGRA, 3.3 MB.
+        #expect(abs((report.damage?.rawMegabytesPerSecondMax ?? 0) - 3.2768) < 0.0001)
+    }
+
+    @Test("A second written before 0.10.0 (no reading as the display's pixels) still reads, and new ones keep it")
+    func olderDamage() throws {
+        var old = DamageInterval()
+        old.frames = 3
+        let json = String(decoding: try JSONEncoder().encode(old), as: UTF8.self)
+        #expect(!json.contains("DisplayPixels") && !json.contains("outputScale"))
+        #expect(try JSONDecoder().decode(DamageInterval.self, from: Data(json.utf8)) == old)
+        var new = old
+        new.cellsAsDisplayPixels = 5
+        new.outputScale = 0.8
+        let decoded = try JSONDecoder().decode(DamageInterval.self, from: JSONEncoder().encode(new))
+        #expect(decoded.cellsAsDisplayPixels == 5 && decoded.outputScale == 0.8)
+    }
+
     @Test("Without rects (synthetic frames), nothing is counted")
     func noRects() throws {
         #expect(DamageAuditor().observe(CapturedFrame(buffer: try frame(), captureTime: 1)) == nil)

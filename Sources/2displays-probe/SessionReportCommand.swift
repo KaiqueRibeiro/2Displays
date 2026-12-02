@@ -90,7 +90,17 @@ enum SessionReportCommand {
             }
             Output.line("Piores segundos (p95): " + worst.joined(separator: " · "))
         }
+        if !report.displayModes.isEmpty { printDisplayModes(report.displayModes) }
         if let damage = report.damage { printDamage(damage) }
+    }
+
+    /// The virtual display's modes during the session (#20).
+    static func printDisplayModes(_ modes: [SessionReport.DisplayMode]) {
+        let text = modes.map { mode in
+            let capture = mode.outputScale.map { String(format: "captura reduzida a %.2f", $0).replacingOccurrences(of: ".", with: ",") } ?? "captura 1:1"
+            return "parece \(mode.points.width) × \(mode.points.height), \(capture) (\(mode.seconds) s)"
+        }
+        Output.line("Monitor virtual: " + text.joined(separator: " · "))
     }
 
     /// The screen's changes and the check of ScreenCaptureKit's rects (#18).
@@ -103,7 +113,11 @@ enum SessionReportCommand {
             Output.line("  fora dos retângulos (eles esqueceram): \(total.missedAsPixels) lendo como pixels · \(total.missedAsPoints) lendo como pontos")
             Output.line("  dentro dos retângulos sem mudar: \(total.extraAsPixels) como pixels · \(total.extraAsPoints) como pontos")
             Output.line("  pares sem retângulo com bytes diferentes: \(total.changedWithoutRects)")
-            Output.line("  Os retângulos estão em \(damage.unit ?? "?").")
+            if let unit = damage.unit { Output.line("  Os retângulos estão em \(unit).") }
+            if let shrunk = damage.shrunk, shrunk.audited > 0 {
+                Output.line("  Com a captura reduzida (\(shrunk.audited) pares): esqueceram \(shrunk.missedAsPixels) como pixels da captura · \(shrunk.missedAsDisplayPixels ?? 0) como pixels do monitor · \(shrunk.missedAsPoints) como pontos")
+                Output.line("  Com a captura reduzida, os retângulos estão em \(damage.shrunkUnit ?? "?").")
+            }
         } else {
             Output.line("Auditoria: nenhum par comparado ainda.")
         }

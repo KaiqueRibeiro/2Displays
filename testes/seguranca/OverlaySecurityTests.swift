@@ -45,6 +45,9 @@ struct OverlaySecurityTests {
             ("número que não cabe num Double", Data(valid.replacingOccurrences(of: "12.5", with: "1e400").utf8)),
             ("mudanças da tela negativas", try encoded { var damage = DamageInterval(); damage.missedAsPixels = -1; $0.snapshot.damage = damage }),
             ("escala absurda", try encoded { var damage = DamageInterval(); damage.scaleFactor = 1e6; $0.snapshot.damage = damage }),
+            ("leitura do monitor negativa", try encoded { var damage = DamageInterval(); damage.missedAsDisplayPixels = -1; $0.snapshot.damage = damage }),
+            ("redução absurda", try encoded { var damage = DamageInterval(); damage.outputScale = 1e6; $0.snapshot.damage = damage }),
+            ("redução zero", try encoded { var damage = DamageInterval(); damage.outputScale = 0; $0.snapshot.damage = damage }),
         ]
     }
 

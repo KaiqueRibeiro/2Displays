@@ -26,7 +26,8 @@ Cada item vira uma issue no começo da fase. As fases 1 a 3 são detalhadas depo
 - [x] **0.9.0** · Modo sem perdas: pedaços em BGRA com LZ4 sobre a textura persistente do receptor, conferido pixel a pixel na tela real (#19).
   - Células de 64 px, vizinhas juntas por linha, nada descartado; "Modo: Só vídeo / Sem perdas" na janela do MacBook.
   - Junto, a pedido do dono: sempre pelo cabo quando ele estiver ligado, com o Wi-Fi como reserva (#25).
-- [ ] **0.10.0** · Mais espaço com nitidez: "parece 2560 × 1440" no monitor virtual, com o iMac pixel a pixel (#20, trazido da Fase 3; a sonda da 0.8.0 foi favorável).
+- [x] **0.10.0** · Mais espaço com nitidez: "parece 2560 × 1440" no monitor virtual, com o iMac pixel a pixel (#20, trazido da Fase 3; a sonda da 0.8.0 foi favorável).
+  - O monitor virtual oferece 2560 × 1440 (o padrão) e 2048 × 1152; a captura reduz para 4096 × 2304 uma vez, no M2. O iMac fica em "parece 2048 × 1152".
 - [ ] **0.11.0** · Modo automático: vídeo no movimento, sem perdas no parado, célula por célula (#21).
 - [ ] **0.12.0** · Ajuste fino de atraso e bitrate, medido antes e depois (#22).
 

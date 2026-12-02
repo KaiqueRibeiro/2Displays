@@ -66,6 +66,26 @@ struct LosslessEncoderTests {
         #expect(update.messages.flatMap { $0 }.map(\.rect) == [TileRect(x: 128, y: 64, width: 64, height: 64)])
     }
 
+    @Test("Shrunk capture (#20): a rect in the display's pixels brings its cell without the sweep; read only as the capture's pixels, it would miss")
+    func shrunkRect() {
+        let frame = LosslessFrames.code(512, 128)
+        // Capture pixel (400, 10) is cell 6 (x 384–447); in the display's pixels (÷ 0.8), x 480–559.
+        let changed = LosslessFrames.poked(frame, x: 400, y: 10)
+        let rect = CGRect(x: 480, y: 0, width: 80, height: 80)
+
+        let shrunk = LosslessEncoder(width: 512, height: 128, cell: 64)
+        _ = shrunk.update(from: frame)
+        shrunk.note(FrameDamage(rects: [rect], scaleFactor: 2, outputScale: 0.8))
+        let update = shrunk.update(from: changed, sweep: false)
+        #expect(update.changedCells == 1)
+        #expect(update.messages.flatMap { $0 }.map(\.rect) == [TileRect(x: 384, y: 0, width: 64, height: 64)])
+
+        let direct = LosslessEncoder(width: 512, height: 128, cell: 64)
+        _ = direct.update(from: frame)
+        direct.note(FrameDamage(rects: [rect], scaleFactor: 2))
+        #expect(direct.update(from: changed, sweep: false).changedCells == 0)
+    }
+
     @Test("A change the rects missed is found by the sweep within a full turn")
     func sweepFindsMissed() {
         let encoder = LosslessEncoder(width: 256, height: 128, cell: 64)

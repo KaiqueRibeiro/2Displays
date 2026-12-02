@@ -80,14 +80,33 @@ public struct SessionReport: Codable, Equatable, Sendable {
         public var cell: Int
         /// The whole session's numbers.
         public var total: DamageInterval
-        /// "pixels" or "pontos": the reading of the rects that missed fewer changed cells; nil
-        /// before any pair was compared.
+        /// "pixels" or "pontos": the reading of the rects that missed fewer changed cells, in the
+        /// seconds captured 1:1; nil before any pair was compared.
         public var unit: String?
+        /// The same in the seconds with the capture shrunk (#20): "pixels da captura", "pixels do
+        /// monitor" or "pontos"; nil without them.
+        public var shrunkUnit: String?
+        /// The numbers of the seconds with the capture shrunk; nil without them.
+        public var shrunk: DamageInterval?
         /// Per second with the screen changing: the BGRA bytes the lossless mode would have to
         /// send, before compression, with the right reading (MB/s).
         public var rawMegabytesPerSecond: Distribution?
         public var rawMegabytesPerSecondMax: Double?
     }
+
+    /// A mode of the virtual display seen in the session (#20), from how much the capture shrank it.
+    public struct DisplayMode: Codable, Equatable, Sendable {
+        /// "Looks like": the display's size in points.
+        public var points: PixelSize
+        /// Pixels of the capture per pixel of the display; nil when 1:1.
+        public var outputScale: Double?
+        /// Seconds with the screen changing in this mode.
+        public var seconds: Int
+    }
+
+    /// The virtual display's modes, in the order they were first seen; empty in the summaries
+    /// written before 0.8.0 and without rects.
+    public var displayModes: [DisplayMode] = []
 
     public init(_ summary: SessionSummary) {
         let all = summary.intervals ?? []
@@ -139,6 +158,7 @@ public struct SessionReport: Codable, Equatable, Sendable {
             .prefix(5)
             .map { $0 }
         damage = Self.damage(all)
+        displayModes = Self.displayModes(all, capture: PixelSize(width: summary.encoder.width, height: summary.encoder.height))
     }
 
     static func damage(_ intervals: [SessionSnapshot]) -> Damage? {
@@ -146,16 +166,55 @@ public struct SessionReport: Codable, Equatable, Sendable {
         guard !seconds.isEmpty else { return nil }
         var total = DamageInterval()
         seconds.forEach { total.add($0) }
-        let unit: String? = total.audited == 0 ? nil : (total.missedAsPixels <= total.missedAsPoints ? "pixels" : "pontos")
+        // 1:1 and shrunk seconds are judged apart: the readings mean different things in each.
+        var direct = DamageInterval()
+        seconds.filter { $0.outputScale == nil }.forEach { direct.add($0) }
+        let shrunkSeconds = seconds.filter { $0.outputScale != nil }
+        var shrunk = DamageInterval()
+        shrunkSeconds.forEach { shrunk.add($0) }
+        let unit: String? = direct.audited == 0 ? nil : (direct.missedAsPixels <= direct.missedAsPoints ? "pixels" : "pontos")
+        let shrunkUnit: String? = shrunk.audited == 0 ? nil : [
+            ("pixels da captura", shrunk.missedAsPixels),
+            ("pixels do monitor", shrunk.missedAsDisplayPixels ?? .max),
+            ("pontos", shrunk.missedAsPoints),
+        ].min { $0.1 < $1.1 }?.0
         let cellBytes = Double(DamageAuditor.cell * DamageAuditor.cell * 4)
         let perSecond = seconds.filter { $0.frames > 0 }.map { second -> Double in
-            Double(unit == "pontos" ? second.cellsAsPoints : second.cellsAsPixels) * cellBytes / 1_000_000
+            let reading = second.outputScale == nil ? unit : shrunkUnit
+            let cells: Int = switch reading {
+            case "pontos": second.cellsAsPoints
+            case "pixels do monitor": second.cellsAsDisplayPixels ?? second.cellsAsPixels
+            default: second.cellsAsPixels
+            }
+            return Double(cells) * cellBytes / 1_000_000
         }
         return Damage(
-            cell: DamageAuditor.cell, total: total, unit: unit,
+            cell: DamageAuditor.cell, total: total, unit: unit, shrunkUnit: shrunkUnit,
+            shrunk: shrunkSeconds.isEmpty ? nil : shrunk,
             rawMegabytesPerSecond: distribution(perSecond, edges: rawMegabytesEdges),
             rawMegabytesPerSecondMax: perSecond.max()
         )
+    }
+
+    /// The display's "looks like" size in each second with frames: the capture's size, back
+    /// through the shrink and the display's scale (2 when not given).
+    static func displayModes(_ intervals: [SessionSnapshot], capture: PixelSize) -> [DisplayMode] {
+        var modes: [DisplayMode] = []
+        for damage in intervals.compactMap(\.damage) where damage.frames > 0 {
+            let scale = damage.outputScale ?? 1
+            let pointScale = damage.scaleFactor ?? 2
+            guard scale > 0, pointScale > 0 else { continue }
+            let points = PixelSize(
+                width: Int((Double(capture.width) / scale / pointScale).rounded()),
+                height: Int((Double(capture.height) / scale / pointScale).rounded())
+            )
+            if let index = modes.firstIndex(where: { $0.points == points }) {
+                modes[index].seconds += 1
+            } else {
+                modes.append(DisplayMode(points: points, outputScale: damage.outputScale, seconds: 1))
+            }
+        }
+        return modes
     }
 
     /// Whether this second stuttered: frames dropped, or a slow p95.
