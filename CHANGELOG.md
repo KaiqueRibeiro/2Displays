@@ -4,7 +4,7 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
-## [0.9.0] · Beta · 2026-12-01
+## [0.9.0] · Beta · 2026-12-02
 
 ### Adicionado
 - **Modo sem perdas** (#19): com a tela parada, o iMac mostra exatamente os bytes da tela do MacBook. Acaba o borrão de cor do texto colorido.
@@ -33,6 +33,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). A
   - **Uma recusa do iMac não volta pelo Wi-Fi:** ocupado ou outra versão continua sendo a resposta.
   - **A janela do MacBook diz por onde conectou:** "pelo cabo (en7)" ou "pelo Wi-Fi (en0)".
   - **Sonda:** `net-run` e `session-send` ganham `--via cabo`.
+
+### Corrigido
+- **O modo sem perdas não cai mais com "o outro lado fechou a conexão"** (#19, achado na rodada 2).
+  - **Causa:** o tempo "captura → saída" do segundo ficava um pouco negativo (até −10 ms), e o iMac recusava as estatísticas do painel e fechava a sessão.
+  - **Agora:** os atrasos podem ser negativos, dentro de uma faixa plausível. O MacBook não manda um segundo que o iMac recusaria; o painel só perde aquele segundo.
 
 ## [0.8.0] · Beta · 2026-11-30
 
