@@ -4,6 +4,20 @@ Todas as mudanças relevantes do 2Displays ficam aqui. Até a 0.5.0, o app se ch
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões são `MAIOR.MENOR.CORREÇÃO` numéricas, com o nome da fase à parte.
 
+## [0.10.0] · Beta · 2026-12-02
+
+### Adicionado
+- **Mais espaço com nitidez** (#20): o monitor virtual passa a ter o espaço de "parece 2560 × 1440", e o iMac continua pixel a pixel.
+  - **No MacBook:** o monitor "2Displays" oferece "parece 2560 × 1440" (o padrão) e "parece 2048 × 1152". A troca é em Ajustes do Sistema → Monitores.
+  - **A captura:** em 2560 × 1440, o monitor tem 5120 × 2880 pixels. O MacBook reduz a imagem inteira para os 4096 × 2304 do iMac, uma vez só. Em 2048 × 1152, nada é reduzido.
+  - **No iMac:** fica em "parece 2048 × 1152", em que cada pixel do vídeo é um pixel do painel. Antes, com o iMac em "parece 2560 × 1440", a imagem era ampliada e depois reduzida, e borrava.
+  - **O protocolo e o receptor não mudam.**
+- **Modo sem perdas com a captura reduzida:** os retângulos alterados são lidos de dois jeitos, em pixels da captura e em pixels do monitor. Um pedaço mudado nunca espera a varredura por causa da escala.
+- **`session-report`:**
+  - mostra o modo do monitor virtual em cada trecho da sessão;
+  - com a captura reduzida, diz em que unidade vêm os retângulos.
+- **Sonda:** `display --check` confere, por padrão, o monitor do app.
+
 ## [0.9.0] · Beta · 2026-12-02
 
 ### Adicionado

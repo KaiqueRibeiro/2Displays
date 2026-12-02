@@ -73,6 +73,8 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 | 2026-12-01 | Um app de outra versão se recusa com uma mensagem clara ("instale a mesma versão nos dois Macs"), sem mudar a versão do protocolo | Um receptor anterior à 0.9.0 devolve o combinado sem os campos novos; o emissor reconhece isso. Os arquivos `.tlxv` antigos continuam legíveis. |
 | 2026-12-01 | Com um cabo ativo (Ethernet, adaptador USB-C ou ponte Thunderbolt, lido das interfaces do sistema), o MacBook procura o iMac pelo Bonjour só pelo cabo, por até 2 s, e conecta presa à interface em que o achou, com o Wi-Fi e o celular proibidos e 4 s de prazo. Se o iMac não aparecer ou não responder pelo cabo, vai por qualquer caminho e avisa na janela. Uma recusa do iMac não é tentada de novo pelo Wi-Fi (#25) | Pedido do dono, que passou a testar com o cabo direto entre os dois Macs e o Wi-Fi ligado nos dois para a internet. Na primeira versão, o app foi pelo Wi-Fi, por dois motivos achados no cabo de verdade: (1) o caminho padrão do sistema é o da internet, e um cabo sem roteador (só 169.254) nunca aparece nele; (2) o endereço que o Bonjour entrega vem preso à interface em que achou o serviço, e com o Wi-Fi proibido a conexão nunca abria. Nada depende do cabo: sem ele, tudo é como antes. Mudar de caminho no meio da sessão fica para a Fase 3. |
 | 2026-12-02 | Nas estatísticas do painel (`senderStats`), os atrasos podem ser negativos, finitos e entre −1 milhão e 1 bilhão de ms. Contagens, tempo, bitrate, fila e incerteza do relógio continuam ≥ 0. O MacBook confere os números antes de mandar e, se o iMac fosse recusá-los, não manda aquele segundo | Na rodada 2 da 0.9.0, duas sessões sem perdas pelo cabo caíram com "o outro lado fechou a conexão". O iMac recusou o segundo ("número inválido") e fechou: o tempo "captura → saída" chegou a −8,3 e −10,3 ms. O horário de exibição que o ScreenCaptureKit dá ao quadro pode vir alguns ms depois da entrega, e montar os pedaços sem perdas leva só uns 2 ms. No vídeo, o mínimo foi −1,4 ms, mas o p50 do segundo nunca ficou negativo. O painel não vale uma sessão. |
+| 2026-12-02 | O monitor virtual do app é o da variante c: "parece 2560 × 1440" (5120 × 2880) primeiro, que é o padrão, e "parece 2048 × 1152". A captura é sempre 4096 × 2304: o ScreenCaptureKit pega o monitor inteiro na resolução máxima e o reduz uma vez, no M2 (`captureResolution = .best`, `scalesToFit`). O iMac fica em "parece 2048 × 1152" (#20) | O dono prefere o maior espaço. Com o iMac em "parece 2560 × 1440", a imagem era ampliada no iMac e reduzida de novo no painel; agora a única redução é no M2, a mesma que o macOS faz num monitor em modo "parece". Os identificadores do monitor não mudam: o macOS mantém o arranjo, e a sonda mostrou que ele nasce em 2560. O protocolo e o receptor ficam iguais. |
+| 2026-12-02 | Com a captura reduzida, o sem perdas lê os retângulos alterados de dois jeitos, em pixels da captura e em pixels do monitor (×0,8), com 2 px de folga, e compara as células das duas leituras. A auditoria ganha a leitura "pixels do monitor" (#20) | A Apple não diz em que espaço vêm os retângulos quando a captura é reduzida. Uma célula a mais custa uma comparação de memória no M2, nunca banda; uma a menos esperaria a varredura (até 36 atualizações). A primeira sessão real diz qual leitura vale, e a outra pode sair depois. |
 | 2026-11-29 | A `.build` do VS Code é um atalho para `~/Library/Caches/TelaExtra/build/vscode` | A extensão Swift compila dentro da pasta do projeto, que o iCloud sincroniza (já eram 386 MB). O atalho tira o build da sincronização sem depender de o iCloud respeitar o sufixo `.nosync`. |
 
 ## Riscos em aberto
@@ -88,6 +90,7 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 2. **Texto colorido com o 4:2:0.** O HEVC Main borra o realce de sintaxe. O iMac não decodifica HEVC 4:4:4 por hardware (Kaby Lake e Polaris não têm RExt). A nitidez vem do modo sem perdas da Fase 2.
 3. **Escala do iMac.** Só dá 1:1 em "parece 2048×1152". Desde o #9, o receptor confere o modo a cada sessão e mostra um aviso no iMac quando ele é outro.
    - **Na primeira sessão real (2026-11-30):** o iMac estava em "parece 2304 × 1296" (4608 × 2592 de fundo, reduzido para o painel). O receptor registrou "1:1 false", e a imagem foi redimensionada duas vezes.
+   - **Desde a 0.10.0 (#20):** o espaço maior vem do monitor virtual ("parece 2560 × 1440", reduzido uma vez no M2), e o iMac fica em "parece 2048 × 1152".
 4. **Cor.** O monitor virtual usa primárias Display P3/D65, iguais às do painel do iMac, e o receptor não faz conversão de cor. Essa é a condição para o critério pixel a pixel da Fase 2.
 5. **API privada `CGVirtualDisplay`.** Pode mudar a cada atualização do macOS. Plano B: adaptador HDMI "dummy" (o Air M2 aceita um só monitor externo físico).
 6. **`awdl0`.** O AirDrop e o Controle Universal usam o `awdl0`, que causa picos periódicos de atraso no Wi-Fi. Só medir; não mudar o sistema sem perguntar.
@@ -96,6 +99,15 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
    - **Com o iMac no cabo (2026-11-30, #18):** o Wi-Fi do MacBook alterna entre trechos calmos (ping p50 2,6 ms, sem picos, ~820 Mbit/s) e trechos com picos (p95 218 ms, ~176 Mbit/s), com o `awdl0` ativo nos dois.
 
 ## Números medidos
+
+### 2026-12-02 · Monitor virtual do app em "parece 2560 × 1440" (#20)
+
+- **Versões:** sonda da branch do #20, MacBook com macOS 27.2.1 (26B131).
+- **`display --check`** (agora com o monitor do app por padrão, 20 s):
+  - nasceu direto em 2560 × 1440 pontos sobre 5120 × 2880 pixels, HiDPI, escala 2 no AppKit, sRGB;
+  - o "parece 2048 × 1152" (4096 × 2304) aparece na lista, ao lado dos modos que o próprio macOS acrescenta;
+  - sumiu na hora ao encerrar, com a tela do MacBook acesa.
+- **A sessão real ainda não rodou:** o roteiro da 0.10.0 traz a primeira, e o `session-report` dela diz em que unidade vêm os retângulos com a captura reduzida.
 
 ### 2026-12-02 · Rodada 3 da 0.9.0: uso real do modo sem perdas pelo cabo direto (#19)
 
@@ -582,6 +594,11 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
   - **O que aconteceu:** a sonda `display --check --variant c` encerrou o monitor, mas ele continuou em Ajustes → Monitores por menos de 1 minuto, sem nenhum processo do 2Displays rodando. Depois sumiu sozinho. A sonda espera só 5 s e acusou a falha.
   - **Diferença das outras vezes:** a tela do MacBook estava dormindo ("Display Asleep" no `system_profiler`).
   - **Para o app:** no **Desconectar** com a tela acesa, o monitor some na hora, como medido no #1.
+- **Outros modos do monitor virtual nos Ajustes (#20):**
+  - **O que é:** além dos dois do app, o macOS lista modos que ele mesmo acrescenta (800 × 600, 1024 × 768, 1920 × 1080 e outros).
+  - **O que acontece:** a captura continua 4096 × 2304. Um modo que não é 16:9 aparece com faixas pretas dos lados, e os de 1× ficam com o texto miúdo ou borrado.
+  - **Uso:** só "parece 2560 × 1440" e "parece 2048 × 1152". A escolha no menu de barra fica para a Fase 3.
+- **O painel do iMac fica um pouco mais baixo em "parece 2560 × 1440" (#20):** ele conta a barra de menus do MacBook como no 2048 × 1152. A barra sai 20% menor no vídeo, e o painel fica uns 8 pontos mais abaixo do que precisava. Nada fica coberto.
 - **Permissões do macOS no primeiro uso:**
   - **No MacBook:** a Gravação de Tela, e o app precisa ser aberto de novo depois de recebê-la.
   - **Nos dois Macs:** a Rede Local.
