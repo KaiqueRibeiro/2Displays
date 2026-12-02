@@ -97,6 +97,23 @@ Decisões, números medidos e problemas conhecidos. Cada número tem a data, a c
 
 ## Números medidos
 
+### 2026-12-02 · Rodada 3 da 0.9.0: uso real do modo sem perdas pelo cabo direto (#19)
+
+- **Montagem e versões:** as mesmas da rodada 2, com a correção do atraso negativo.
+- **Sessão sem perdas de 114 s,** com digitação, rolagem, janelas e menus. Terminou no MacBook, sem queda.
+- **Pixel a pixel com a tela parada:** 7 conferências, as 7 exatas, nenhuma célula diferente. É o critério da Fase 2 conferido na tela real do iMac (Polaris com OCLP).
+- **Nos segundos de movimento contínuo** (uns 37 dos 114 s):
+  - mudava de um quarto a mais da metade da tela a cada quadro, pela auditoria;
+  - o cabo levou 700–830 Mbit/s, perto do limite de 940;
+  - a captura até a tela ficou entre 75 e mais de 150 ms (p50 do segundo; 13 s acima de 150), contra 61–63 ms no "Só vídeo";
+  - a caixa do MacBook juntou até 48 capturas por segundo, sem perder nada.
+- **No total:** captura até a tela com p50 de 95 ms e p95 de 165 ms. 39% dos segundos contam como travada no `session-report`, porque nele a caixa juntando capturas conta como descarte.
+- **Sem erro nos logs dos dois Macs.** O MacBook não precisou deixar de mandar nenhum segundo do painel.
+- **O dono:** "bem mais lenta, com travadas constantes"; o resto do roteiro passou.
+- **Conclusão:**
+  - com o movimento contínuo, os pixels sem perdas não cabem no gigabit, e o atraso sobe;
+  - é o limite previsto do "Sem perdas" puro. O modo automático (0.11.0, #21) manda o movimento como vídeo e só o que parou sem perdas.
+
 ### 2026-12-02 · Rodada 2 da 0.9.0: sessões reais pelo cabo direto (#19, #25)
 
 - **Versões:** apps da 0.9.0 em release, MacBook com macOS 27.2.1 (26B131), iMac com macOS 26.7.2 (25G332) e OCLP 3.0.0. Cabo direto (`en7` no MacBook), o Wi-Fi ligado nos dois para a internet.
