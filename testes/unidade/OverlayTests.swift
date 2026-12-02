@@ -101,6 +101,40 @@ struct OverlayMessageTests {
         #expect(try Message.overlay(OverlayCommand(show: true)).encoded().count <= Wire.headerSize + Int(MessageType.overlay.maximumPayload))
     }
 
+    @Test("A delay a little below zero (lossless through the cable, #19) is a valid second and goes through the parser")
+    func negativeDelay() throws {
+        // Fictitious, the size of the two sessions that dropped: −8.3 and −10.3 ms.
+        let stats = SenderStats(snapshot: OverlaySamples.snapshot(encode: -10.3, arrival: -2), interface: "cabo (en7)")
+        try stats.validate()
+        let message = try Message(frame: Frame(type: .senderStats, payload: JSONEncoder().encode(stats)))
+        guard case .senderStats(let parsed) = message else {
+            Issue.record("não voltou como senderStats")
+            return
+        }
+        #expect(parsed.snapshot.captureToEncodedP50 == -10.3)
+    }
+
+    @Test("The sender shares a second without the screen's changes, and not one the iMac would refuse")
+    func shareable() throws {
+        var snapshot = OverlaySamples.snapshot(encode: -8.3)
+        snapshot.damage = DamageInterval()
+        let shared = try #require(SenderStats.shareable(snapshot, interface: "cabo (en7)"))
+        #expect(shared.snapshot.damage == nil)
+        #expect(shared.snapshot.captureToEncodedP50 == -8.3)
+
+        for change in [
+            { (s: inout SessionSnapshot) in s.megabits = -1 },
+            { (s: inout SessionSnapshot) in s.captureToDisplayedP95 = 2e9 },
+            { (s: inout SessionSnapshot) in s.captureToEncodedP50 = -2e9 },
+            { (s: inout SessionSnapshot) in s.captureToArrivalP95 = .nan },
+            { (s: inout SessionSnapshot) in s.framesDropped = -1 },
+        ] {
+            var bad = OverlaySamples.snapshot()
+            change(&bad)
+            #expect(SenderStats.shareable(bad, interface: nil) == nil)
+        }
+    }
+
     @Test("A second without key frames written by 0.6.0 still reads, and a new one keeps them")
     func keyFramesCompatibility() throws {
         let old = OverlaySamples.snapshot(keyFrames: nil)

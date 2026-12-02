@@ -522,10 +522,13 @@ public final class VideoSessionSender: @unchecked Sendable {
         let snapshot = recorder.snapshot(queuedBytes: queuedBytes, clock: estimate)
         handler?(snapshot)
         // The same numbers for the iMac's overlay (#11), without the screen's changes, which only
-        // the session summary keeps (#18).
-        var shared = snapshot
-        shared.damage = nil
-        connection.send(.senderStats(SenderStats(snapshot: shared, interface: interface)))
+        // the session summary keeps (#18). Numbers the iMac would refuse are not sent: the
+        // overlay misses a second instead of the session closing (#19).
+        if let stats = SenderStats.shareable(snapshot, interface: interface) {
+            connection.send(.senderStats(stats))
+        } else {
+            log.error("Overlay numbers of this second not sent: out of range")
+        }
     }
 
     /// Shows or hides the overlay on the receiver (the checkbox in the sender's window, #11).
